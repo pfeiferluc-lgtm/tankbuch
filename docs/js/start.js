@@ -73,7 +73,7 @@ const app = {
 };
 
 function waehle(name) {
-  for (const [k, a] of Object.entries(app.ansichten)) a.el.hidden = k !== name;
+  for (const [k, a] of Object.entries(app.ansichten)) { a.el.hidden = k !== name; if (a.el.hidden) a.verlassen?.(); }
   for (const b of document.querySelectorAll('nav button')) b.setAttribute('aria-current', b.dataset.ansicht === name ? 'page' : 'false');
   app.ansichten[name].aktualisiere();
   window.scrollTo({ top: 0 });

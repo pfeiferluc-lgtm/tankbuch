@@ -267,3 +267,39 @@ nav button { font-size: 16px; }
 .schild.globus { background: #f08a00; color: #fff; }
 .schild.bell { background: #0055a5; color: #fff; }
 .schild.frei { background: #4f656b; color: #fff; }
+
+/* Karte: Die Schilder sind kleine Preistafeln, die Spitze zeigt auf die Tankstelle. */
+.karte { position: relative; height: clamp(260px, 52svh, 560px); overflow: hidden; border: 1px solid var(--linie); border-radius: 14px; background: var(--gitter); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: grab; isolation: isolate; }
+.karte:active { cursor: grabbing; }
+.karte:focus-visible { outline-offset: -3px; }
+.karten-kacheln, .karten-stifte { position: absolute; inset: 0; }
+.karten-stifte { pointer-events: none; }
+.karten-kacheln { filter: saturate(0.75); }
+.karten-kacheln img { position: absolute; left: 0; top: 0; width: 256px; height: 256px; max-width: none; transform-origin: 0 0; pointer-events: none; }
+.stift { position: absolute; left: 0; top: 0; translate: -50% calc(-100% - 8px); display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 5px 9px 5px 5px; border: 1px solid var(--anzeige-linie); border-radius: 10px; background: #0c3640; color: #eaf6f4; cursor: pointer; pointer-events: auto; box-shadow: 0 1px 4px rgb(6 24 30 / 0.45); }
+.stift::after { content: ""; position: absolute; left: 50%; bottom: -8px; width: 14px; height: 8px; margin-left: -7px; background: inherit; clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.stift .logo { width: 32px; height: 32px; border-radius: 7px; border: 0; font-size: 9px; }
+.stift .logo img { width: 27px; height: 27px; }
+.stift .preis { font: 700 22px/1 var(--ziffern); font-variant-numeric: tabular-nums; }
+.stift .ohne { min-width: 20px; color: inherit; font-size: 18px; text-align: center; }
+.stift .stern { position: absolute; left: -7px; top: -8px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: #f2c879; color: #0c3640; font-size: 12px; line-height: 1; }
+.stift.guenstig { background: #f2c879; border-color: #b98a35; color: #0c3640; }
+.stift.an { outline: 3px solid #ffffff; outline-offset: 0; }
+.stift:focus-visible { outline: 3px solid #ffffff; outline-offset: 0; }
+.stift.punkt { translate: -50% -50%; width: 32px; min-height: 32px; padding: 0; justify-content: center; background: none; border: 0; box-shadow: none; }
+.stift.punkt > * { display: none; }
+.stift.punkt::after { position: static; width: 16px; height: 16px; margin: 0; border-radius: 50%; border: 2px solid #ffffff; background: #0c3640; clip-path: none; }
+.karten-zoom { position: absolute; right: 10px; top: 10px; display: grid; gap: 8px; z-index: 5; }
+.karten-zoom button, .karten-suche button { min-width: 44px; min-height: 44px; border: 1px solid var(--linie-feld); border-radius: 10px; background: var(--flaeche); color: var(--petrol); font-weight: 600; }
+.karten-zoom button { font-size: 22px; line-height: 1; padding: 0; }
+.karten-suche { position: absolute; left: 10px; top: 10px; z-index: 5; }
+.karten-quelle { position: absolute; right: 0; bottom: 0; z-index: 5; padding: 6px 8px; border-top-left-radius: 8px; background: var(--flaeche); color: var(--text); font-size: 11px; line-height: 1.2; }
+.kartenwahl { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 8px 12px; align-items: center; padding: 12px 14px; background: var(--flaeche); border: 1px solid var(--linie); border-radius: 14px; }
+.kartenwahl .preis { font: 700 30px/1 var(--ziffern); font-variant-numeric: tabular-nums; }
+.kartenwahl .klein { grid-column: 2 / -1; justify-self: end; }
+@media (prefers-color-scheme: dark) {
+  .karten-kacheln { filter: invert(1) hue-rotate(180deg) brightness(0.88) contrast(0.9) saturate(0.5); }
+  .stift { border-color: #3f7886; }
+  .stift.guenstig { border-color: #b98a35; }
+  .karte { background: #16282d; }
+}
