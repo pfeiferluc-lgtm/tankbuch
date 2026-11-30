@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.dropboxapi.com https://content.dropboxapi.com https://creativecommons.tankerkoenig.de; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#edf1f2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b191d" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-title" content="Tankbuch">
+<meta name="format-detection" content="telephone=no">
+<title>Tankbuch</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="symbol-180.png">
+<link rel="icon" href="symbol-192.png">
+<link rel="stylesheet" href="stil.css">
+<script type="module" src="js/start.js"></script>
+</head>
+<body>
+<header>
+  <h1>Tankbuch</h1>
+  <button type="button" id="status" class="arbeitet"></button>
+  <button type="button" id="zahnrad" aria-label="Einstellungen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5h9M18 6.5h3M3 12h3M12 12h9M3 17.5h10M19 17.5h2"/><circle cx="15" cy="6.5" r="2.6"/><circle cx="9" cy="12" r="2.6"/><circle cx="16" cy="17.5" r="2.6"/></svg></button>
+</header>
+<main id="inhalt"></main>
+<nav aria-label="Ansichten">
+  <button type="button" data-ansicht="tanken" aria-current="page">Tanken</button>
+  <button type="button" data-ansicht="preise" aria-current="false">Preise</button>
+  <button type="button" data-ansicht="verlauf" aria-current="false">Verlauf</button>
+  <button type="button" data-ansicht="statistik" aria-current="false">Statistik</button>
+</nav>
+<div id="meldung" role="status" hidden></div>
+<noscript>Diese App braucht JavaScript.</noscript>
+</body>
+</html>

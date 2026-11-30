@@ -1,0 +1,49 @@
+// Offline-Dienst der App. Die Datei docs/sw.js entsteht aus werkzeuge/sw-vorlage.js mit: node werkzeuge/sw-bauen.mjs
+// Alles kommt aus dem Zwischenspeicher, damit die App an der Zapfsäule sofort und ohne Netz startet.
+const FASSUNG = '__FASSUNG__';
+const DATEIEN = __DATEIEN__;
+const basis = self.registration.scope, adressen = new Set(DATEIEN.map(d => new URL(d, basis).href));
+
+self.addEventListener('install', e => e.waitUntil((async () => {
+  const speicher = await caches.open(FASSUNG);
+  await speicher.addAll(DATEIEN.map(d => new Request(new URL(d, basis).href, { cache: 'reload' })));
+})()));
+
+// Unter derselben Adresse liegen andere Apps: nur die eigenen alten Zwischenspeicher löschen.
+self.addEventListener('activate', e => e.waitUntil((async () => {
+  for (const name of await caches.keys()) if (name.startsWith('tankbuch-') && name !== FASSUNG) await caches.delete(name);
+  await self.clients.claim();
+})()));
+
+// Eine neue Fassung wartet, bis die App sie in einem ruhigen Moment abruft.
+self.addEventListener('message', e => { if (e.data === 'uebernehmen') e.waitUntil(self.skipWaiting()); });
+
+async function antwort(adresse, anfrage) {
+  return (await (await caches.open(FASSUNG)).match(adresse)) ?? fetch(anfrage);
+}
+self.addEventListener('fetch', e => {
+  const url = new URL(e.request.url);
+  if (e.request.method !== 'GET' || !url.href.startsWith(basis)) return;
+  if (e.request.mode === 'navigate' && (url.pathname === new URL(basis).pathname || url.pathname.endsWith('/index.html'))) { e.respondWith(antwort(basis, e.request)); return; }
+  url.hash = ''; url.search = '';
+  if (adressen.has(url.href)) e.respondWith(antwort(url.href, e.request));
+  else e.respondWith(fetch(e.request));
+});
+
+// Mitteilung des Mac-Helfers. Es wird immer etwas gezeigt, sonst sperrt das iPhone die Mitteilungen der App.
+self.addEventListener('push', e => {
+  let text = null, ziel = 'monatsstand';
+  try { const j = e.data.json(); text = j.text; if (j.ziel === 'preise') ziel = 'preise'; } catch { /* dann der feste Text */ }
+  e.waitUntil(self.registration.showNotification('Tankbuch', { body: typeof text === 'string' ? text : 'Kilometerstand eintragen', icon: 'symbol-192.png', tag: `tankbuch-${ziel}`, renotify: true, data: { ziel } }));
+});
+// Unter derselben Adresse laufen andere Apps: nur ein eigenes Fenster nach vorn holen.
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const ziel = e.notification.data?.ziel === 'preise' ? 'preise' : 'monatsstand';
+  e.waitUntil((async () => {
+    const fenster = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).find(f => f.url.startsWith(basis));
+    if (!fenster) return self.clients.openWindow(basis + '#' + ziel);
+    fenster.postMessage(ziel);
+    return fenster.focus().catch(() => {});
+  })());
+});
