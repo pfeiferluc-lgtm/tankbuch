@@ -22,6 +22,7 @@ export function plist({ node, programm, protokoll }) {
   <key>StartInterval</key><integer>${ALLE}</integer>
   <key>RunAtLoad</key><true/>
   <key>ProcessType</key><string>Background</string>
+  <key>MaterializeDatalessFiles</key><true/>
   <key>StandardOutPath</key>${text(protokoll)}
   <key>StandardErrorPath</key>${text(protokoll)}
 </dict>

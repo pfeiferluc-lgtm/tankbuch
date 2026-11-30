@@ -59,3 +59,14 @@ test('ein Fehler bei den Preisen hält die Erinnerung nicht auf, der Schlüssel 
   assert.doesNotMatch(protokoll.join(), /geheim-123/);
   assert.match(protokoll.join(), /Preise/);
 });
+test('ein gerade nicht lesbarer Preisverlauf wird nicht überschrieben, der Alarm kommt trotzdem', async t => {
+  const w = aufbau(t), datei = path.join(w.m, 'preisverlauf.json');
+  await w.lauf('2027-01-10', '10:00');
+  const vorher = fs.readFileSync(datei, 'utf8');
+  fs.chmodSync(datei, 0o200); w.e10 = 1.6;
+  const { protokoll } = await w.lauf('2027-01-10', '11:00');
+  fs.chmodSync(datei, 0o600);
+  assert.equal(fs.readFileSync(datei, 'utf8'), vorher);
+  assert.match(protokoll.join(' '), /preisverlauf\.json ist nicht lesbar \(EACCES\)/);
+  assert.equal(w.alarme().length, 1);
+});

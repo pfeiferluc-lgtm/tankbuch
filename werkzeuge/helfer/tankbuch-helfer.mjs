@@ -17,6 +17,12 @@ const GESEHEN_ALLE = 6 * 36e5, MERKEN = 12;
 const zwei = n => String(n).padStart(2, '0');
 const alsOrtszeit = d => ({ datum: `${d.getFullYear()}-${zwei(d.getMonth() + 1)}-${zwei(d.getDate())}`, zeit: `${zwei(d.getHours())}:${zwei(d.getMinutes())}` });
 const lies = datei => { try { return JSON.parse(fs.readFileSync(datei, 'utf8')); } catch { return null; } };
+// Neue Dateien der Dropbox sind erst nur Platzhalter. Lässt sich einer nicht laden, steht der Grund dabei und nichts wird ersetzt.
+const liesGenau = datei => {
+  let text;
+  try { text = fs.readFileSync(datei, 'utf8'); } catch (e) { return e.code === 'ENOENT' ? { wert: null } : { wert: null, grund: e.errno === -11 ? 'EDEADLK' : e.code }; }
+  try { return { wert: JSON.parse(text) }; } catch { return { wert: null }; }
+};
 const schreibe = (datei, x, optionen) => fs.writeFileSync(datei, JSON.stringify(x, null, 1) + '\n', optionen);
 
 // Ein vorhandener, aber unlesbarer Schlüssel wird nie ersetzt: Sonst wären alle eingerichteten Geräte stumm.
@@ -55,9 +61,9 @@ export async function einDurchgang({ ordner, ablage, jetzt, sende, stichtag = ST
   for (const n of namen) {
     const id = GERAET.exec(n)?.[1];
     if (!id) continue;
-    const abo = lies(pfad(n));
+    const { wert: abo, grund } = liesGenau(pfad(n));
     if (abo?.endpoint && abo.keys?.p256dh && abo.keys.auth) geraete.set(id, abo);
-    else sage(`${n} ist nicht lesbar.`);
+    else sage(`${n} ist nicht lesbar${grund ? ` (${grund})` : ''}.`);
   }
   // Ergebnis: zugestellt ja/nein. Abgelaufene Zustelladressen werden entfernt.
   async function stelleZu(id, text, ziel = ZIEL) {
@@ -81,8 +87,9 @@ export async function einDurchgang({ ordner, ablage, jetzt, sende, stichtag = ST
     if (!preisSchluessel || wahl?.format !== FORMAT_PREISE || !Object.hasOwn(SORTEN, wahl.sorte) || !Array.isArray(wahl.tankstellen) || !wahl.tankstellen.length) return;
     const ids = wahl.tankstellen.map(x => encodeURIComponent(x.id)).join(',');
     const p = lesePreise(await holePreise(`${PREISE}?ids=${ids}&apikey=${preisSchluessel}`));
-    const vorher = leseVerlauf(lies(pfad('preisverlauf.json'))), nachher = ergaenzeVerlauf(vorher, p, jetzt);
-    if (nachher !== vorher) fs.writeFileSync(pfad('preisverlauf.json'), JSON.stringify({ format: FORMAT_PREISE, werte: nachher }));
+    const alt = liesGenau(pfad('preisverlauf.json')), vorher = leseVerlauf(alt.wert), nachher = ergaenzeVerlauf(vorher, p, jetzt);
+    if (alt.grund) sage(`preisverlauf.json ist nicht lesbar (${alt.grund}).`);
+    else if (nachher !== vorher) fs.writeFileSync(pfad('preisverlauf.json'), JSON.stringify({ format: FORMAT_PREISE, werte: nachher }));
     const vermerk = path.join(ablage, 'preisalarm.json'), gemeldet = lies(vermerk) ?? {}, { datum } = alsOrtszeit(jetzt), treffer = faelligeAlarme(wahl.tankstellen, p, wahl.sorte, gemeldet, datum);
     if (!treffer.length) return;
     let angekommen = false;

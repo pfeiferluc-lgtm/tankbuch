@@ -186,7 +186,16 @@ test('Einrichten: Auftrag für launchd mit Sonderzeichen im Pfad', () => {
   assert.match(x, /<key>Label<\/key>\s*<string>de\.tankbuch\.helfer<\/string>/);
   assert.match(x, /<key>StartInterval<\/key>\s*<integer>900<\/integer>/);
   assert.match(x, /<key>RunAtLoad<\/key>\s*<true\/>/);
+  // Sonst darf ein Hintergrunddienst neue Dateien aus der Dropbox (nur als Platzhalter da) nicht laden: Lesen scheitert mit EDEADLK.
+  assert.match(x, /<key>MaterializeDatalessFiles<\/key>\s*<true\/>/);
   assert.ok(x.includes('/a/Mein &amp; Ordner/&lt;x&gt;/tankbuch-helfer.mjs'));
+});
+test('eine unlesbare Geräteanmeldung wird mit dem Grund gemeldet, nicht gelöscht', async t => {
+  const w = aufbau(t, { geraete: [] });
+  fs.mkdirSync(path.join(w.m, 'geraet-aaaa1111.json'), { recursive: true });
+  const { protokoll } = await w.lauf('2027-02-01', '08:00');
+  assert.match(protokoll.join(' '), /geraet-aaaa1111\.json ist nicht lesbar \(EISDIR\)/);
+  assert.ok(w.gibt('geraet-aaaa1111.json'));
 });
 test('Einrichten: findet den Ordner mit tankdaten.json, bei keinem oder mehreren nichts', t => {
   const heim = fs.mkdtempSync(path.join(os.tmpdir(), 'tankbuch-heim-'));
