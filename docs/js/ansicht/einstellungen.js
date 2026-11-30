@@ -3,6 +3,7 @@ import { letzterCupraStand } from '../kern/fahrdaten.js';
 import { fmt } from '../kern/zahl.js';
 import { abschnittMitteilungen } from './mitteilungen.js';
 import { abschnittPreise } from './preisschluessel.js';
+import { abschnittWidget } from './widget.js';
 import { blatt, datumLang, frage, h, melde } from './dom.js';
 
 export function oeffneEinstellungen(app) {
@@ -52,5 +53,6 @@ export function oeffneEinstellungen(app) {
       h('p', { class: 'hilfe' }, 'Tankstellen: © OpenStreetMap-Mitwirkende. Dein Standort dient nur dazu, Tankstellen in der Nähe zu finden. Er bleibt auf dem Gerät und wird danach verworfen.'));
   }
   zeige();
-  return blatt('Einstellungen', [dropbox, mitteilungen, abschnittPreise(app), daten], () => app.zeichne());
+  const widget = abschnittWidget(app);
+  return blatt('Einstellungen', [dropbox, mitteilungen, abschnittPreise(app, widget.zeige), widget.el, daten], () => app.zeichne());
 }

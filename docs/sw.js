@@ -1,6 +1,6 @@
 // Offline-Dienst der App. Die Datei docs/sw.js entsteht aus werkzeuge/sw-vorlage.js mit: node werkzeuge/sw-bauen.mjs
 // Alles kommt aus dem Zwischenspeicher, damit die App an der Zapfsäule sofort und ohne Netz startet.
-const FASSUNG = 'tankbuch-ae5b979eda10';
+const FASSUNG = 'tankbuch-30e8b0e27a94';
 const DATEIEN = [
   './',
   'daten/tankstellen.json',
@@ -18,6 +18,7 @@ const DATEIEN = [
   'js/ansicht/statistik.js',
   'js/ansicht/tanken.js',
   'js/ansicht/verlauf.js',
+  'js/ansicht/widget.js',
   'js/ansicht/zeitraum.js',
   'js/dropbox.js',
   'js/excel/befuellen.js',
@@ -33,6 +34,7 @@ const DATEIEN = [
   'js/kern/preisliste.js',
   'js/kern/tanken.js',
   'js/kern/umgebung.js',
+  'js/kern/widget.js',
   'js/kern/zahl.js',
   'js/mitteilungen.js',
   'js/preise.js',
@@ -45,7 +47,8 @@ const DATEIEN = [
   'symbol-180.png',
   'symbol-192.png',
   'symbol-512.png',
-  'vorlage/Tankbuch.xlsx'
+  'vorlage/Tankbuch.xlsx',
+  'widget/tankbuch.js'
 ];
 const basis = self.registration.scope, adressen = new Set(DATEIEN.map(d => new URL(d, basis).href));
 

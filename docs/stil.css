@@ -60,7 +60,7 @@ nav button:focus-visible { outline-offset: -4px; }
 .neben { background: none; border-color: var(--linie-feld); color: var(--petrol); }
 .heikel { background: none; border-color: currentColor; color: var(--rot); }
 .breit { width: 100%; }
-.knopf { display: block; text-decoration: none; }
+.knopf { display: grid; align-content: center; text-decoration: none; }
 .knoepfe { display: flex; gap: 10px; }
 .knoepfe > * { flex: 1; }
 
@@ -207,6 +207,10 @@ dialog::backdrop { background: rgb(4 18 22 / 0.55); }
 .schritte { margin: 0; padding-left: 22px; display: grid; gap: 18px; }
 .schritte li { padding-left: 4px; }
 .schritte li > * + * { margin-top: 10px; }
+.widget-namen { display: grid; gap: 12px; }
+.schritte .neben { width: 100%; }
+details > .schritte { padding-top: 4px; }
+.skript { width: 100%; padding: 8px 12px; border: 1px solid var(--linie-feld); border-radius: 8px; background: var(--flaeche); color: inherit; font: 13px/1.4 ui-monospace, Menlo, monospace; }
 .angaben { margin: 0; display: grid; grid-template-columns: 1fr auto; gap: 6px 16px; }
 .angaben dt { color: var(--leise); }
 .angaben dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
