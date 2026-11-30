@@ -1,6 +1,6 @@
 // Offline-Dienst der App. Die Datei docs/sw.js entsteht aus werkzeuge/sw-vorlage.js mit: node werkzeuge/sw-bauen.mjs
 // Alles kommt aus dem Zwischenspeicher, damit die App an der Zapfsäule sofort und ohne Netz startet.
-const FASSUNG = 'tankbuch-fa46d0ea72fa';
+const FASSUNG = 'tankbuch-ae5b979eda10';
 const DATEIEN = [
   './',
   'daten/tankstellen.json',
@@ -32,6 +32,7 @@ const DATEIEN = [
   'js/kern/preise.js',
   'js/kern/preisliste.js',
   'js/kern/tanken.js',
+  'js/kern/umgebung.js',
   'js/kern/zahl.js',
   'js/mitteilungen.js',
   'js/preise.js',

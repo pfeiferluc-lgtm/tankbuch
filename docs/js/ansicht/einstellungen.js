@@ -49,7 +49,7 @@ export function oeffneEinstellungen(app) {
       ...(cupra === null ? [] : [h('dt', {}, 'Letzter Stand aus Cupra'), h('dd', {}, `${fmt(cupra, 0)} km`)]),
       h('dt', {}, 'Einträge'), h('dd', {}, String(app.zustand.eintraege.filter(e => !e.geloescht).length))),
       cupra === null ? '' : h('p', { class: 'hilfe' }, 'Bis zum Stichtag zählen die Daten aus Cupra, danach nur die Einträge in dieser App.'),
-      h('p', { class: 'hilfe' }, 'Tankstellen: © OpenStreetMap-Mitwirkende. Dein Standort wird nur zum Vorschlagen der Tankstelle verwendet und danach verworfen.'));
+      h('p', { class: 'hilfe' }, 'Tankstellen: © OpenStreetMap-Mitwirkende. Dein Standort dient nur dazu, Tankstellen in der Nähe zu finden. Er bleibt auf dem Gerät und wird danach verworfen.'));
   }
   zeige();
   return blatt('Einstellungen', [dropbox, mitteilungen, abschnittPreise(app), daten], () => app.zeichne());

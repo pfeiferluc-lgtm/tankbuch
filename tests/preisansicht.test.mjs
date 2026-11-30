@@ -1,6 +1,6 @@
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
-import './hilfe/dom.mjs';
+import { meldung } from './hilfe/dom.mjs';
 import { erzeugePreise } from '../docs/js/preise.js';
 import { ansichtPreise } from '../docs/js/ansicht/preise.js';
 import { abschnittPreise } from '../docs/js/ansicht/preisschluessel.js';
@@ -267,5 +267,186 @@ test('Preisliste: mit dem Schlüssel bleibt nichts davon übrig', async () => {
   preise.setzeSchluessel('');
   a.aktualisiere(); await warte();
   assert.equal(links(a.el).length, 0, 'auch nach dem Entfernen des Schlüssels ist der Ort weg');
+});
+const HIER = { lat: 50.1234, lon: 7.8177 };
+const ortung = (p = HIER, genau = 20) => Object.defineProperty(globalThis.navigator, 'geolocation', { configurable: true, value: { getCurrentPosition(gut, schlecht) { if (p) gut({ coords: { latitude: p.lat, longitude: p.lon, accuracy: genau } }); else schlecht({ code: 1 }); } } });
+const VERZ = [{ name: 'Fern', ort: 'Anderswo', lat: 50.33, lon: 7.8 }, { name: 'Mittel', ort: 'Mitteldorf', lat: 50.16, lon: 7.8 }, { name: 'Aral', ort: 'Nahdorf', lat: 50.1212, lon: 7.8011 }];
+const reihen = a => a.el.alle(e => e.className === 'umkreis')[0]?.children ?? [];
+const ich = a => a.el.alle(e => e.className === 'karten-ich')[0];
+test('Umgebung: die Liste fragt nur um die nächste Tankstelle und zählt die Entfernung vom Standort', async () => {
+  ortung();
+  const { a, anfragen } = baue({ antwort: PREISE3, orte: VERZ, umkreis: [{ ...ROH(4), lat: 50.2 }, { ...ROH(5), lat: 50.15 }, { ...ROH(6), lat: 50.24 }] });
+  a.aktualisiere(); await warte(); versatz = 61000;
+  await druecke(a, 'In meiner Nähe'); await warte();
+  const u = new URL(anfragen.adressen.at(-1));
+  assert.deepEqual([u.searchParams.get('lat'), u.searchParams.get('lng'), u.searchParams.get('rad')], ['50.121', '7.801', '15'], 'der Umkreis ist fest, sonst verriete er den Abstand');
+  assert.ok(!anfragen.adressen.some(x => x.includes('50.123') || x.includes('7.817')));
+  const l = reihen(a).map(text);
+  assert.equal(l.length, 2, 'weiter als 10 km vom Standort wird nicht gezeigt');
+  assert.match(l.find(x => /Station 5/.test(x)), /3,2 km/);
+  assert.match(text(a.el), /bis 10 km um deinen Standort/);
+});
+test('Umgebung: ohne Schlüssel kommen die Tankstellen aus dem Verzeichnis, ohne Preise und ohne Anfrage', async () => {
+  ortung();
+  const { a, preise, anfragen } = baue({ schluessel: null, stationen: [], orte: VERZ });
+  a.aktualisiere(); await warte();
+  await druecke(a, 'In meiner Nähe'); await warte();
+  assert.deepEqual(reihen(a).map(r => /Aral|Mittel|Fern/.exec(text(r))[0]), ['Aral', 'Mittel']);
+  assert.match(text(reihen(a)[0]), /1,2 km/);
+  assert.equal(anfragen.n, 0);
+  assert.equal(knopfMit(a.el, 'Anzeigen'), undefined, 'ohne Schlüssel gibt es nichts auszuwählen');
+  assert.deepEqual(links(a.el).map(x => x.attrs.href), ['https://maps.apple.com/?daddr=50.1212,7.8011&dirflg=d', 'https://maps.apple.com/?daddr=50.16,7.8&dirflg=d']);
+  assert.match(text(a.el), /OpenStreetMap-Mitwirkende/);
+  preise.setzeSchluessel('12345678-1234-4234-8234-123456789012');
+  a.aktualisiere(); await warte();
+  assert.equal(reihen(a).length, 0, 'mit dem Schlüssel gilt nur noch Tankerkönig');
+  assert.doesNotMatch(text(a.el), /Nahdorf|Standort, aus dem Verzeichnis/);
+});
+test('Umgebung: ohne Schlüssel geht auch die Suche nach einem Ort', async () => {
+  const { a, anfragen } = baue({ schluessel: null, stationen: [], orte: VERZ });
+  a.aktualisiere(); await warte();
+  const feld = a.el.alle(e => e.tagName === 'input' && e.attrs.name === 'ort')[0];
+  feld.value = 'Mittel'; await feld.feuere('input');
+  await druecke(a, 'Mitteldorf'); await warte();
+  assert.equal(reihen(a).length, 2); assert.equal(anfragen.n, 0);
+});
+test('Umgebung: die Karte zeigt den Standort als Punkt, nach dem Verlassen ist er weg', async () => {
+  ortung();
+  const { a } = baue({ schluessel: null, stationen: [], orte: VERZ });
+  a.aktualisiere(); await warte();
+  await druecke(a, 'Karte'); await warte();
+  assert.equal(ich(a).hidden, true);
+  await druecke(a, 'In meiner Nähe'); await warte();
+  assert.equal(ich(a).hidden, false);
+  assert.equal(ich(a).attrs['aria-hidden'], 'true');
+  const s = a.el.alle(e => /^stift/.test(e.className ?? ''));
+  assert.equal(s.length, 2);
+  await s[0].feuere('click');
+  const w = a.el.alle(e => e.className === 'kartenwahl')[0];
+  assert.match(text(w), /1,2 km/); assert.match(text(w), /Route/); assert.doesNotMatch(text(w), /Auswählen/);
+  a.el.hidden = true; a.verlassen(); a.el.hidden = false; a.aktualisiere(); await warte();
+  assert.equal(ich(a).hidden, true);
+});
+test('Umgebung: der Kartenausschnitt hängt nur vom gerundeten Standort ab', async () => {
+  const bilder = async p => {
+    ortung(p);
+    const { a } = baue({ schluessel: null, stationen: [], orte: VERZ });
+    a.aktualisiere(); await warte(); await druecke(a, 'Karte'); await druecke(a, 'In meiner Nähe'); await warte();
+    const e = a.el.alle(x => x.tagName === 'img' && /tile/.test(x.attrs.src ?? '')).map(x => `${x.attrs.src} ${x.style.transform}`);
+    return { e: e.sort(), punkt: ich(a).style.transform };
+  };
+  const x = await bilder(HIER), y = await bilder({ lat: 50.1201, lon: 7.8222 });
+  assert.ok(x.e.length > 0); assert.deepEqual(x.e, y.e);
+  assert.notEqual(x.punkt, y.punkt, 'der Punkt selbst ist genau');
+});
+test('Umgebung: ohne Standort sagt die App das und fragt nichts', async () => {
+  for (const [p, genau] of [[null, 0], [HIER, 5000]]) {
+    ortung(p, genau);
+    const { a, anfragen } = baue({ antwort: PREISE3, orte: VERZ });
+    a.aktualisiere(); await warte(); versatz = 61000; const vorher = anfragen.n;
+    await druecke(a, 'In meiner Nähe'); await warte();
+    assert.equal(anfragen.n, vorher); assert.match(meldung.textContent, /Standort ist nicht verfügbar/);
+    assert.doesNotMatch(text(a.el), /wird bestimmt/);
+  }
+});
+test('Umgebung: im Ausland und ohne Verzeichnis gibt es eine klare Meldung', async () => {
+  for (const [orte, wort] of [[VERZ, /keine Tankstelle bekannt/], [[], /Verzeichnis der Tankstellen fehlt/]]) {
+    ortung({ lat: 41, lon: 2 });
+    const { a, anfragen } = baue({ schluessel: null, stationen: [], orte });
+    a.aktualisiere(); await warte();
+    await druecke(a, 'In meiner Nähe'); await warte();
+    assert.match(meldung.textContent, wort); assert.equal(anfragen.n, 0);
+  }
+});
+test('Umgebung: ist die Minute noch nicht um, kommt die Liste von selbst, außer man geht vorher weg', async () => {
+  for (const weg of [false, true]) {
+    ortung();
+    const { a, anfragen } = baue({ antwort: PREISE3, orte: VERZ, umkreis: [{ ...ROH(5), lat: 50.15 }] });
+    a.aktualisiere(); await warte(); const vorher = anfragen.n, echt = globalThis.setTimeout, spaeter = [];
+    globalThis.setTimeout = (f, ms, ...r) => (ms > 20000 ? (spaeter.push([f, ms]), 0) : echt(f, ms, ...r));
+    try { await druecke(a, 'In meiner Nähe'); await warte(); } finally { globalThis.setTimeout = echt; }
+    assert.equal(anfragen.n, vorher); assert.equal(spaeter.length, 1);
+    assert.ok(spaeter[0][1] > 55000 && spaeter[0][1] <= 61000);
+    assert.match(text(a.el), /kommt gleich von selbst/);
+    if (weg) a.verlassen();
+    versatz = 61000; ortung(null); spaeter[0][0](); await warte();
+    assert.equal(anfragen.n, vorher + (weg ? 0 : 1));
+    if (weg) continue;
+    assert.equal(reihen(a).length, 1); assert.doesNotMatch(text(a.el), /kommt gleich von selbst/);
+  }
+});
+test('Umgebung: eine andere Suche ersetzt eine wartende', async () => {
+  ortung();
+  const { a, anfragen } = baue({ antwort: PREISE3, orte: VERZ, umkreis: [{ ...ROH(5), lat: 50.15 }] });
+  a.aktualisiere(); await warte(); const echt = globalThis.setTimeout, spaeter = [];
+  globalThis.setTimeout = (f, ms, ...r) => (ms > 20000 ? (spaeter.push(f), 0) : echt(f, ms, ...r));
+  try { await druecke(a, 'In meiner Nähe'); await warte(); } finally { globalThis.setTimeout = echt; }
+  versatz = 61000;
+  const feld = a.el.alle(e => e.tagName === 'input' && e.attrs.name === 'ort')[0];
+  feld.value = 'Mittel'; await feld.feuere('input'); await druecke(a, 'Mitteldorf'); await warte();
+  const n = anfragen.n; versatz = 130000; spaeter[0](); await warte();
+  assert.equal(anfragen.n, n); assert.doesNotMatch(text(a.el), /kommt gleich von selbst/);
+});
+test('Umgebung: kommt der Standort erst nach dem Verlassen an, wird er verworfen', async () => {
+  let gut;
+  Object.defineProperty(globalThis.navigator, 'geolocation', { configurable: true, value: { getCurrentPosition(f) { gut = f; } } });
+  const { a } = baue({ schluessel: null, stationen: [], orte: VERZ });
+  a.aktualisiere(); await warte(); await druecke(a, 'Karte');
+  const lauf = druecke(a, 'In meiner Nähe'); await warte();
+  assert.match(text(a.el), /wird bestimmt/);
+  a.verlassen(); gut({ coords: { latitude: HIER.lat, longitude: HIER.lon, accuracy: 20 } }); await lauf; await warte();
+  a.aktualisiere(); await warte();
+  assert.equal(ich(a).hidden, true); assert.doesNotMatch(text(a.el), /wird bestimmt/);
+});
+test('Umgebung: erst zehn Zeilen, der Rest auf Wunsch', async () => {
+  ortung();
+  const { a } = baue({ schluessel: null, stationen: [], orte: Array.from({ length: 12 }, (_, i) => ({ name: `T${i}`, ort: 'Dorf', lat: 50.12 + i / 1000, lon: 7.81 })) });
+  a.aktualisiere(); await warte();
+  await druecke(a, 'In meiner Nähe'); await warte();
+  assert.equal(reihen(a).length, 10);
+  await druecke(a, 'Alle 12 zeigen');
+  assert.equal(reihen(a).length, 12); assert.equal(knopfMit(a.el, 'Alle 12 zeigen'), undefined);
+});
+test('Umgebung: scheitert eine andere Suche, verspricht die App nichts mehr', async () => {
+  ortung();
+  const { a } = baue({ antwort: PREISE3, orte: VERZ });
+  a.aktualisiere(); await warte(); const echt = globalThis.setTimeout;
+  globalThis.setTimeout = (f, ms, ...r) => (ms > 20000 ? 0 : echt(f, ms, ...r));
+  try { await druecke(a, 'In meiner Nähe'); await warte(); } finally { globalThis.setTimeout = echt; }
+  const feld = a.el.alle(e => e.tagName === 'input' && e.attrs.name === 'ort')[0];
+  feld.value = 'Mittel'; await feld.feuere('input'); await druecke(a, 'Mitteldorf'); await warte();
+  assert.doesNotMatch(text(a.el), /kommt gleich von selbst/);
+});
+test('Umgebung: das Ergebnis nimmt niemandem das Eingabefeld weg und kommt danach', async () => {
+  let gut;
+  Object.defineProperty(globalThis.navigator, 'geolocation', { configurable: true, value: { getCurrentPosition(f) { gut = f; } } });
+  const { a } = baue({ schluessel: null, stationen: [], orte: VERZ });
+  a.aktualisiere(); await warte();
+  const lauf = druecke(a, 'In meiner Nähe'); await warte();
+  const feld = a.el.alle(e => e.name === 'ort')[0], alt = Object.getOwnPropertyDescriptor(globalThis.document, 'activeElement');
+  Object.defineProperty(globalThis.document, 'activeElement', { value: feld, configurable: true }); a.el.contains = e => e === feld;
+  const echt = globalThis.setTimeout, spaeter = [];
+  globalThis.setTimeout = (f, ms, ...r) => (ms === 1000 ? (spaeter.push(f), 0) : echt(f, ms, ...r));
+  gut({ coords: { latitude: HIER.lat, longitude: HIER.lon, accuracy: 20 } }); await lauf; await warte();
+  globalThis.setTimeout = echt;
+  assert.equal(a.el.alle(e => e.name === 'ort')[0], feld); assert.equal(spaeter.length, 1);
+  if (alt) Object.defineProperty(globalThis.document, 'activeElement', alt); else delete globalThis.document.activeElement;
+  a.el.contains = () => false; spaeter[0]();
+  assert.equal(reihen(a).length, 2);
+});
+test('Umgebung: nach zehn Minuten ist der Punkt nicht mehr aktuell und verschwindet', async () => {
+  ortung();
+  const { a } = baue({ schluessel: null, stationen: [], orte: VERZ });
+  a.aktualisiere(); await warte(); await druecke(a, 'Karte'); await druecke(a, 'In meiner Nähe'); await warte();
+  assert.equal(ich(a).hidden, false);
+  const E = Date.now; Date.now = () => E() + 11 * 60000; a.aktualisiere(); await warte(); Date.now = E;
+  assert.equal(ich(a).hidden, true); assert.doesNotMatch(text(a.el), /blaue Punkt/);
+});
+test('Umgebung: „Hier suchen“ behält die angetippte Tankstelle', async () => {
+  const { a } = baue({ antwort: PREISE3, orte: VERZ, umkreis: [ROH(4)] });
+  a.aktualisiere(); await warte(); await druecke(a, 'Karte'); await warte(); versatz = 61000;
+  await a.el.alle(e => /^stift/.test(e.className ?? ''))[0].feuere('click');
+  await druecke(a, 'Hier suchen'); await warte();
+  assert.match(text(a.el.alle(e => e.className === 'kartenwahl')[0]), /Station 1/);
 });
 after(() => { setTimeout(() => process.exit(process.exitCode ?? 0), 200).unref(); });

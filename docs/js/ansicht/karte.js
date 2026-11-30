@@ -1,4 +1,5 @@
-// Verschiebbare Karte mit Kacheln von OpenStreetMap. Kennt keine Preise und nie den Standort des Geräts.
+// Verschiebbare Karte mit Kacheln von OpenStreetMap. Kennt keine Preise. Der eigene Standort ist nur ein Punkt obenauf:
+// Er bestimmt keine Kachel, steht in keiner Adresse und wird nicht gespeichert.
 import { entzerre, kacheln, KACHEL, passe, spannweite, vonWelt, ZOOM, zuWelt } from '../kern/karte.js';
 import { h } from './dom.js';
 
@@ -7,10 +8,11 @@ const px = (x, y) => `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
 
 export function erzeugeKarte({ waehle, dazu = [] }) {
   const flaeche = h('div', { class: 'karten-kacheln', 'aria-hidden': 'true' }), ebene = h('div', { class: 'karten-stifte' });
+  const ich = h('span', { class: 'karten-ich', hidden: true, 'aria-hidden': 'true' });
   const bilder = new Map(), stifte = new Map(), finger = new Map();
-  let sicht = passe([], 340, 380), punkte = [], gewaehlt = null, gezogen = false, bewegt = false, geplant = false;
+  let sicht = passe([], 340, 380), punkte = [], gewaehlt = null, gezogen = false, bewegt = false, geplant = false, hier = null;
 
-  const el = h('div', { class: 'karte', tabindex: '0', role: 'group', 'aria-label': 'Karte der Tankstellen' }, flaeche, ebene,
+  const el = h('div', { class: 'karte', tabindex: '0', role: 'group', 'aria-label': 'Karte der Tankstellen' }, flaeche, ebene, ich,
     h('div', { class: 'karten-bedienung karten-zoom' }, h('button', { type: 'button', 'aria-label': 'Vergrößern', onclick: () => stufe(1) }, '+'), h('button', { type: 'button', 'aria-label': 'Verkleinern', onclick: () => stufe(-1) }, '−')),
     h('div', { class: 'karten-bedienung karten-suche' }, dazu),
     h('a', { class: 'karten-bedienung karten-quelle', target: '_blank', rel: 'noopener', href: 'https://www.openstreetmap.org/copyright' }, '© OpenStreetMap-Mitwirkende'));
@@ -37,6 +39,8 @@ export function erzeugeKarte({ waehle, dazu = [] }) {
       if (!da.has(n) && (alle || e.z === stufe || x > b || y > ho || x + g < 0 || y + g < 0)) { e.img.remove(); bilder.delete(n); continue; }
       e.img.style.transform = `${px(x, y)} scale(${((g + 0.5) / KACHEL).toFixed(4)})`;
     }
+    ich.hidden = !hier;
+    if (hier) { const w = zuWelt(hier, sicht.z); ich.style.transform = px(w.x - ecke.x, w.y - ecke.y); }
     for (const s of entzerre(punkte.map(p => { const w = zuWelt(p, sicht.z); return { ...p, x: w.x - ecke.x, y: w.y - ecke.y, rang: p.id === gewaehlt ? -1 : p.rang }; }))) {
       const e = stifte.get(s.id);
       e.className = ['stift', ...s.art, s.klein ? 'punkt' : '', s.id === gewaehlt ? 'an' : ''].filter(Boolean).join(' ');
@@ -102,6 +106,7 @@ export function erzeugeKarte({ waehle, dazu = [] }) {
   return {
     el, mitte: () => ({ lat: sicht.lat, lon: sicht.lon }), weite: () => spannweite(sicht, sicht.z, breite(), hoehe()),
     zieht: () => finger.size > 0, bewegt: () => bewegt,
+    standort(p) { hier = p; plane(); },
     passe(liste) { sicht = passe(liste, breite() || 340, hoehe() || 380); bewegt = false; plane(); },
     // punkt: { id, lat, lon, rang, art: [Klassen], titel, inhalt: [Elemente] }
     zeige(neu, auswahl) {
