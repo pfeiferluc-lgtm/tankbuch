@@ -1,10 +1,11 @@
 // Live-Preise von Tankerkönig. Der persönliche Schlüssel bleibt auf dem Gerät, höchstens eine Anfrage je Minute.
 import { FORMAT_PREISE, lesePreise, leseUmkreis, leseVerlauf, PreisFehler, SORTEN } from './kern/preise.js';
+import { leseOrt } from './kern/preisliste.js';
 export { PreisFehler };
 export class Geduld extends PreisFehler { constructor(s) { super(`Der Preisdienst erlaubt eine Anfrage je Minute. Noch ${s} Sekunden.`); this.sekunden = s; } }
 
 const DIENST = 'https://creativecommons.tankerkoenig.de/json/', MINUTE = 60000, HOECHSTENS = 3, WEITESTENS = 25;
-const K = { wahl: 'tankbuch-preise', stand: 'tankbuch-preise-stand', schluessel: 'tankbuch-preise-schluessel', anfrage: 'tankbuch-preise-anfrage', geteilt: 'tankbuch-preise-geteilt' };
+const K = { wahl: 'tankbuch-preise', stand: 'tankbuch-preise-stand', schluessel: 'tankbuch-preise-schluessel', anfrage: 'tankbuch-preise-anfrage', geteilt: 'tankbuch-preise-geteilt', ort: 'tankbuch-preise-ort' };
 const DATEI = '/Mitteilungen/preise.json', VERLAUF = '/Mitteilungen/preisverlauf.json';
 
 export function erzeugePreise({ fetch, merke, jetzt = Date.now }) {
@@ -27,6 +28,15 @@ export function erzeugePreise({ fetch, merke, jetzt = Date.now }) {
       const s = t.trim().toLowerCase();
       if (s && !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(s)) throw new PreisFehler('Das ist kein gültiger Schlüssel. Er besteht aus fünf Gruppen mit Bindestrichen.');
       merke.setze(K.schluessel, s || null);
+      // Mit dem Schlüssel gilt nur noch Tankerkönig: Vom Übergang bleibt nichts.
+      if (s) merke.setze(K.ort, null);
+    },
+    // Ort der öffentlichen Preisliste, solange der Schlüssel fehlt. Er bleibt auf dem Gerät.
+    ort() { const o = lies(K.ort); return typeof o?.plz === 'string' && typeof o.ort === 'string' ? leseOrt(`${o.plz} ${o.ort}`) : null; },
+    setzeOrt(t) {
+      const o = t === null ? null : leseOrt(t);
+      if (t !== null && !o) throw new PreisFehler('Bitte Postleitzahl und Ort eingeben, zum Beispiel 10115 Berlin.');
+      merke.setze(K.ort, o && JSON.stringify(o));
     },
     waehle({ id, name, marke, ort, strasse, lat, lon }) {
       const { tankstellen } = einstellungen();

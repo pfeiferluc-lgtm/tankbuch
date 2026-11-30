@@ -3,6 +3,7 @@ import { naechste } from '../kern/karte.js';
 import { kennzahlen } from '../kern/kennzahlen.js';
 import { logosLesen, markeVon } from '../kern/marken.js';
 import { empfehlung, entfernung, orteZu, rechne, SORTEN } from '../kern/preise.js';
+import { adresse } from '../kern/preisliste.js';
 import { fmt, leseZahl } from '../kern/zahl.js';
 import { frageStandort } from '../tankstellen.js';
 import { blatt, h, melde, preis } from './dom.js';
@@ -16,7 +17,7 @@ const euro = x => `${fmt(x, 2)} €`;
 export function ansichtPreise(app) {
   const p = app.preise, el = h('section', { id: 'preise', class: 'ansicht', hidden: true });
   let fehler = '', logos = {}, verlauf = [], umkreis = null, ordnung = 'preis', markeNur = '', beste = null, laeuft = false, geladen = 0;
-  let schau = null, bevorzugt = p.einstellungen().sorte, art = 'liste', gewaehlt = null, ziel = 'alle';
+  let schau = null, bevorzugt = p.einstellungen().sorte, art = 'liste', gewaehlt = null, ziel = 'alle', entwurf = null;
 
   // Die Knöpfe oben zeigen nur vorübergehend eine andere Sorte, gespeichert ist die bevorzugte aus den Einstellungen.
   const sorte = () => schau ?? p.einstellungen().sorte;
@@ -160,13 +161,30 @@ export function ansichtPreise(app) {
     }
     return h('div', { class: 'feldgruppe' }, teile);
   }
+  // Übergang, solange der Schlüssel fehlt: Die App öffnet die Liste nur im Browser und ruft selbst nichts ab.
+  function preisliste() {
+    const o = p.ort(), so = p.einstellungen().sorte;
+    if (o && entwurf === null) {
+      return h('div', { class: 'feldgruppe' }, h('h2', {}, 'Bis dahin: Preisliste im Browser'),
+        h('a', { class: 'haupt knopf', target: '_blank', rel: 'noopener noreferrer', href: adresse(o, so) }, `${SORTEN[so]} um ${o.ort} ansehen`),
+        h('button', { type: 'button', class: 'neben', onclick() { entwurf = `${o.plz} ${o.ort}`; zeichne(); } }, 'Ort ändern'),
+        h('p', { class: 'hilfe' }, 'Öffnet benzinpreis-aktuell.de mit Tankstellen im Umkreis von 10 km. Die Seite sieht dabei deine IP-Adresse und den Ort. Sobald der Schlüssel eingetragen ist, löscht die App den Ort und nutzt nur noch Tankerkönig.'));
+    }
+    const feld = h('input', { name: 'preisort', autocomplete: 'off', placeholder: 'z. B. 10115 Berlin', value: entwurf ?? '' });
+    feld.addEventListener('input', () => { entwurf = feld.value; });
+    const merke = () => { try { p.setzeOrt(feld.value); } catch (e) { melde(e.message); return; } entwurf = null; zeichne(); };
+    return h('div', { class: 'feldgruppe' }, h('h2', {}, 'Bis dahin: Preisliste im Browser'),
+      h('label', { class: 'feld' }, h('span', {}, 'Postleitzahl und Ort'), feld), h('button', { type: 'button', class: 'neben', onclick: merke }, 'Ort merken'),
+      h('p', { class: 'hilfe' }, 'Damit öffnest du die öffentliche Preisliste von benzinpreis-aktuell.de. Der Ort bleibt auf diesem Gerät.'));
+  }
   function zeichne() {
     const { tankstellen, sorte: lieb } = p.einstellungen(), stand = p.stand();
     if (lieb !== bevorzugt) { bevorzugt = lieb; schau = null; }
     if (!p.schluessel()) {
-      el.replaceChildren(h('div', { class: 'feldgruppe' }, h('h2', {}, 'Preise einrichten'), h('p', {}, 'Für Live-Preise braucht die App deinen kostenlosen Schlüssel von Tankerkönig.'), h('button', { type: 'button', class: 'haupt', onclick: app.einstellungen }, 'Schlüssel eintragen')));
+      el.replaceChildren(h('div', { class: 'feldgruppe' }, h('h2', {}, 'Preise einrichten'), h('p', {}, 'Für Live-Preise braucht die App deinen kostenlosen Schlüssel von Tankerkönig.'), h('button', { type: 'button', class: 'haupt', onclick: app.einstellungen }, 'Schlüssel eintragen')), preisliste());
       return;
     }
+    entwurf = null;
     const sorten = h('div', { class: 'sorten', role: 'group', 'aria-label': 'Kraftstoff' }, Object.entries(SORTEN).map(([k, t]) => h('button', { type: 'button', 'aria-pressed': String(k === sorte()), onclick() { schau = k === lieb ? null : k; beste = null; zeichne(); } }, t)));
     const schalter = h('div', { class: 'sorten', role: 'group', 'aria-label': 'Darstellung' }, [['liste', 'Liste'], ['karte', 'Karte']].map(([k, t]) => h('button', { type: 'button', 'aria-pressed': String(k === art), onclick() { art = k; zeichne(); } }, t)));
     const standZeile = tankstellen.length ? h('div', { class: 'preisstand' }, h('span', { class: fehler ? 'achtung' : '' }, fehler ? `${fehler}${stand ? ` Preise vom ${uhr(stand.zeit)}.`.replace(/vom (?=\d\d:)/, 'von ') : ''}` : stand ? `Stand ${uhr(stand.zeit)}, aktualisiert sich alle 5 Minuten` : 'Preise werden geladen'), h('button', { type: 'button', class: 'klein', onclick: () => aktualisiere(true) }, 'Aktualisieren')) : '';

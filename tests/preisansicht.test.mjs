@@ -228,4 +228,44 @@ test('Einstellungen: der Helfer auf dem Mac erfährt die neue Spritart', async (
   await s.alle(e => e.tagName === 'button' && text(e).trim() === 'Super E5')[0].feuere('click'); await warte();
   assert.equal(geschrieben[0][0], '/Mitteilungen/preise.json'); assert.equal(geschrieben[0][1].sorte, 'e5');
 });
+const knopfMit = (el, t) => el.alle(e => e.tagName === 'button' && text(e).trim() === t)[0];
+const links = el => el.alle(e => e.tagName === 'a');
+test('Preisliste: ohne Schlüssel führt ein Link zur Liste für Ort und bevorzugte Spritart', async () => {
+  const { a, preise, anfragen } = baue({ schluessel: null, stationen: [] });
+  preise.stelle({ sorte: 'diesel' });
+  a.aktualisiere(); await warte();
+  assert.equal(links(a.el).length, 0);
+  const feld = a.el.alle(e => e.tagName === 'input' && e.attrs.name === 'preisort')[0];
+  feld.value = '10115 Berlin'; await feld.feuere('input');
+  await knopfMit(a.el, 'Ort merken').feuere('click');
+  const [l] = links(a.el);
+  assert.equal(l.attrs.href, 'https://www.benzinpreis-aktuell.de/10115-berlin-aktuelle-dieselpreise?umkreis=10');
+  assert.equal(l.attrs.target, '_blank'); assert.match(l.attrs.rel, /noopener/); assert.match(l.attrs.rel, /noreferrer/);
+  assert.match(text(l), /Diesel.*Berlin/);
+  assert.equal(anfragen.n, 0);
+  await knopfMit(a.el, 'Ort ändern').feuere('click');
+  assert.equal(links(a.el).length, 0);
+  assert.equal(a.el.alle(e => e.tagName === 'input' && e.attrs.name === 'preisort')[0].value, '10115 Berlin');
+});
+test('Preisliste: die Eingabe übersteht das Nachladen im Hintergrund', async () => {
+  const { a } = baue({ schluessel: null, stationen: [] });
+  a.aktualisiere(); await warte();
+  const feld = () => a.el.alle(e => e.tagName === 'input' && e.attrs.name === 'preisort')[0];
+  feld().value = '10115 Ber'; await feld().feuere('input');
+  takt(); await warte();
+  assert.equal(feld().value, '10115 Ber');
+});
+test('Preisliste: mit dem Schlüssel bleibt nichts davon übrig', async () => {
+  const { a, preise } = baue({ schluessel: null, stationen: [] });
+  preise.setzeOrt('10115 Berlin');
+  a.aktualisiere(); await warte();
+  assert.equal(links(a.el).length, 1);
+  preise.setzeSchluessel('12345678-1234-4234-8234-123456789012');
+  a.aktualisiere(); await warte();
+  assert.doesNotMatch(text(a.el), /benzinpreis|Preisliste|Berlin/);
+  assert.equal(links(a.el).length, 0);
+  preise.setzeSchluessel('');
+  a.aktualisiere(); await warte();
+  assert.equal(links(a.el).length, 0, 'auch nach dem Entfernen des Schlüssels ist der Ort weg');
+});
 after(() => { setTimeout(() => process.exit(process.exitCode ?? 0), 200).unref(); });
