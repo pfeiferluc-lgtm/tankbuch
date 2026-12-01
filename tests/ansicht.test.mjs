@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import { strictEqual as eq, deepStrictEqual as deepEq, match, ok, notStrictEqual as ne } from 'node:assert/strict';
-import { alsEintrag, alsFormular, entwurfLaden, fertig, meldungen, naechsteId, neuerStand, neuesFormular, setze, unberuehrt, zuletztGenutzt } from '../docs/js/ansicht/formular.js';
+import { alsEintrag, alsFormular, entwurfLaden, fertig, meldungen, naechsteId, neuerStand, neuesFormular, pruefeVorschlag, setze, setzeStelle, unberuehrt, wannText, zuletztGenutzt } from '../docs/js/ansicht/formular.js';
 import { zeitraumDaten } from '../docs/js/ansicht/zeitraum.js';
 import { achse, linie, saeulen } from '../docs/js/ansicht/diagramm.js';
 import { jahresreihe, monatsreihe } from '../docs/js/kern/fahrdaten.js';
@@ -225,4 +225,57 @@ test('Linie: ein Punkt, gleiche Tage und gleicher Preis ergeben kein NaN', () =>
   const p = (datum, wert) => ({ datum, wert, name: 'A' });
   for (const werte of [[], [p('2026-12-01', 1.7)], [p('2026-12-01', 1.7), p('2026-12-01', 1.7)], [p('2026-12-01', 1.7), p('2026-12-09', 1.8)]])
     ok(!/NaN|undefined|Infinity/.test(linie({ werte, stellen: 3, einheit: '€/l', titel: 'Preis' })), JSON.stringify(werte));
+});
+
+test('Linie je Monat: Lücken unterbrechen, laut Cupra ist hohl, Ausschnitt passend, gewählter Monat betont', () => {
+  const m = (i, wert, art = 'gemessen') => ({ schluessel: `2027-${String(i).padStart(2, '0')}`, name: `Monat ${i}`, kurz: `M${i}`, wert, art });
+  const werte = [m(1, 6.4, 'cupra'), m(2, 6.6), m(3, null, 'lücke'), m(4, 6.9), m(5, 6.8), m(6, null, 'lücke')];
+  const s = linie({ werte, stellen: 1, einheit: 'l/100 km', titel: 'Verbrauch', gewaehlt: '2027-05' });
+  eq((s.match(/<polyline class="linie"/g) ?? []).length, 2, 'zwei Stücke');
+  deepEq([...s.matchAll(/points="([^"]*)"/g)].map(x => x[1].split(' ').length), [2, 2]);
+  eq((s.match(/class="punkt unvollstaendig"/g) ?? []).length, 1);
+  eq((s.match(/class="punkt"/g) ?? []).length, 3);
+  match(s, /data-text="Monat 1: 6,4 l\/100 km, laut Cupra"/);
+  match(s, /data-text="Monat 3: keine Daten"/);
+  match(s, /class="skala gewaehlt"[^>]*>M5</);
+  ok(!/>0<|>0,0</.test(s), 'die Achse beginnt nicht bei null');
+  ok(!/NaN|undefined|Infinity/.test(s), s);
+});
+test('Linie je Monat: ein einzelner Wert zwischen Lücken ist ein Punkt, ohne Werte bleibt sie leer', () => {
+  const m = (i, wert) => ({ schluessel: `2027-0${i}`, name: `Monat ${i}`, kurz: `M${i}`, wert, art: wert === null ? 'lücke' : 'gemessen' });
+  const s = linie({ werte: [m(1, null), m(2, 6.6), m(3, null)], stellen: 1, einheit: 'l', titel: 'V' });
+  eq((s.match(/polyline/g) ?? []).length, 0); eq((s.match(/class="punkt"/g) ?? []).length, 1);
+  ok(!/NaN|undefined|Infinity/.test(s) && !/NaN|class="gitter"/.test(linie({ werte: [m(1, null)], stellen: 1, einheit: 'l', titel: 'V' })));
+});
+test('Linie je Monat: bei mehr als einem Jahr stehen nur Jahreszahlen an der Achse', () => {
+  const reihe = n => Array.from({ length: n }, (_, i) => { const j = 2027 + Math.floor((i + 10) / 12), k = (i + 10) % 12 + 1; return { schluessel: `${j}-${String(k).padStart(2, '0')}`, name: 'x', kurz: 'Abc', wert: 6 + i % 3, art: 'gemessen' }; });
+  const texte = s => [...s.matchAll(/class="skala" x="[^"]*" y="151"[^>]*>([^<]*)</g)].map(x => x[1]);
+  deepEq(texte(linie({ werte: reihe(30), stellen: 1, einheit: 'l', titel: 'V' })), ['2028', '2029', '2030']);
+  ok(texte(linie({ werte: reihe(300), stellen: 1, einheit: 'l', titel: 'V' })).length <= 9);
+});
+test('Alle: die Verbrauchskurve geht über die Monate, Säulen und Tabelle bleiben bei Jahren', () => {
+  const d = zeitraumDaten(B, 'alle').diagramme;
+  deepEq(d.kurve.map(x => x.schluessel), ['2026-08', '2026-09', '2026-10', '2026-11', '2026-12', '2027-01']);
+  deepEq(d.verbrauch.map(x => x.schluessel), ['2026', '2027']);
+  const j = zeitraumDaten(B, 'jahr', '2026').diagramme;
+  deepEq(j.kurve, j.verbrauch);
+});
+
+test('Hier tanken: setzt nur die Tankstelle und zählt als Vorschlag', () => {
+  const S = { name: 'Shell', ort: 'Waldheim' }, B2 = { name: 'JET', ort: 'Neudorf' }, kurz = f => [f.tankstelle, f.ort, f.vorgeschlagen];
+  const f = tippe(neuesFormular(JETZT), { km: '17400', liter: '30' }), g = setzeStelle(f, S, JETZT);
+  deepEq(kurz(g), ['Shell', 'Waldheim', true]);
+  deepEq({ ...g, tankstelle: '', ort: '', vorgeschlagen: false }, f);
+  deepEq(kurz(pruefeVorschlag(g, B2, '2027-01-15')), ['Shell', 'Waldheim', true], 'der angefangene Eintrag behält sie');
+  const leer = setzeStelle({ ...neuesFormular(JETZT), tankstelle: 'Von Hand', ort: 'Dort' }, S, JETZT);
+  eq(unberuehrt(leer), true);
+  deepEq(kurz(pruefeVorschlag(leer, B2, '2027-01-15')), ['JET', 'Neudorf', true], 'an einer anderen Tankstelle greift deren Vorschlag');
+  const gestern = setzeStelle({ ...f, datum: '2027-01-14' }, S, JETZT);
+  deepEq(kurz(pruefeVorschlag(gestern, B2, '2027-01-15')), ['Shell', 'Waldheim', false], 'im Eintrag von gestern bleibt sie stehen');
+});
+test('Formular: Datum und Uhrzeit in einem Satz', () => {
+  const w = (datum, zeit) => wannText({ datum, zeit }, JETZT);
+  deepEq([w('2027-01-15', '09:05'), w('2027-01-14', '09:05'), w('2027-01-13', '09:05'), w('2026-12-31', '09:05'), w('2027-01-15', ''), w('', '09:05'), w('', '')],
+    ['Heute, 09:05', 'Gestern, 09:05', '13.01., 09:05', '31.12.2026, 09:05', 'Heute', 'Datum fehlt, 09:05', 'Datum fehlt']);
+  eq(wannText({ datum: '2026-12-31', zeit: '23:50' }, new Date(2027, 0, 1, 0, 10)), 'Gestern, 23:50');
 });

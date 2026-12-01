@@ -36,7 +36,7 @@ export function melde(text) {
   uhr = setTimeout(() => { e.hidden = true; }, 3500);
 }
 
-function dialog(klasse, inhalt, beimSchliessen) {
+export function dialog(klasse, inhalt, beimSchliessen) {
   const d = h('dialog', { class: klasse }, inhalt);
   d.addEventListener('close', () => { if (d.contains(meldung())) document.body.append(meldung()); d.remove(); beimSchliessen?.(d.returnValue); });
   document.body.append(d);
@@ -53,6 +53,7 @@ export function frage(text, ja, nein = 'Abbrechen', { heikel = false } = {}) {
 }
 
 export function blatt(titel, inhalt, beimSchliessen, schluss = 'Fertig') {
-  const d = dialog('blatt', [h('div', { class: 'blatt-kopf' }, h('h2', {}, titel), h('button', { type: 'button', class: 'schliessen', onclick: () => d.close() }, schluss)), h('div', { class: 'blatt-inhalt' }, inhalt)], beimSchliessen);
+  const d = dialog('blatt', [h('div', { class: 'blatt-kopf' }, h('h2', { tabindex: '-1', autofocus: true }, titel), h('button', { type: 'button', class: 'schliessen', onclick: () => d.close() }, schluss)), h('div', { class: 'blatt-inhalt' }, inhalt)], beimSchliessen);
+  d.setAttribute('aria-label', titel);
   return d;
 }

@@ -35,15 +35,17 @@ export function zeitraumDaten(zustand, wahl, schluessel = null) {
     kosten: liste.map(j => betrag(j, tankJahr.get(j), j, j)),
   });
   const preise = (von, bis) => zeilen.filter(z => monat(z.datum) >= von && monat(z.datum) <= bis).map(z => ({ datum: z.datum, wert: z.preis, name: z.tankstelle }));
-  const fertig = (k, titel, auswahl, eigene, mehr, diagramme) => {
+  const fertig = (k, titel, auswahl, eigene, mehr, diagramme, kurve = diagramme.verbrauch) => {
     const i = auswahl.indexOf(k), z = zusammenfassung(eigene);
     return { wahl, leer: false, schluessel: k, titel, davor: auswahl[i - 1] ?? null, danach: auswahl[i + 1] ?? null,
-      werte: { ...z, kosten: z.anzahl ? z.kosten : null, liter: z.anzahl ? z.liter : null, verbrauchCupra: null, ...mehr }, diagramme, tankstellen: jeTankstelle(eigene) };
+      werte: { ...z, kosten: z.anzahl ? z.kosten : null, liter: z.anzahl ? z.liter : null, verbrauchCupra: null, ...mehr }, diagramme: { ...diagramme, kurve }, tankstellen: jeTankstelle(eigene) };
   };
 
+  const durchgehend = [];
+  for (let m = alleMonate[0]; m <= alleMonate.at(-1); m = naechsterMonat(m)) durchgehend.push(m);
+
   if (wahl === 'monat') {
-    const auswahl = [];
-    for (let m = alleMonate[0]; m <= alleMonate.at(-1); m = naechsterMonat(m)) auswahl.push(m);
+    const auswahl = durchgehend;
     const k = auswahl.includes(schluessel) ? schluessel : auswahl.at(-1), x = jeMonat.get(k), fenster = reiheBis(k, 12);
     return fertig(k, titelMonat(k), auswahl, zeilen.filter(z => monat(z.datum) === k), {
       km: x?.km ?? null, kennzeichen: x?.kennzeichen ?? '', herkunft: x?.herkunft ?? null, proTag: x?.proTag ?? null, verbrauchCupra: k < monat(zustand.stichtag) ? x?.cupraVerbrauch ?? null : null,
@@ -58,5 +60,5 @@ export function zeitraumDaten(zustand, wahl, schluessel = null) {
   }
   const mitKm = jahre.filter(j => j.km !== null);
   return fertig('alle', `${titelMonat(alleMonate[0])} bis ${titelMonat(alleMonate.at(-1))}`, ['alle'], zeilen, { km: mitKm.length ? mitKm.reduce((s, j) => s + j.km, 0) : null, kennzeichen: '' },
-    { ...(alleJahre.length > 1 ? nachJahren(alleJahre) : nachMonaten(reiheBis(alleJahre[0] + '-12', 12))), preis: preise(alleMonate[0], alleMonate.at(-1)) });
+    { ...(alleJahre.length > 1 ? nachJahren(alleJahre) : nachMonaten(reiheBis(alleJahre[0] + '-12', 12))), preis: preise(alleMonate[0], alleMonate.at(-1)) }, nachMonaten(durchgehend).verbrauch);
 }

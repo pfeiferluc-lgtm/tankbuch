@@ -15,7 +15,7 @@ export function achse(hoechster) {
   return { bis: Number((Math.ceil(hoechster / schritt - 1e-9) * schritt).toFixed(6)), schritt: Number(schritt.toFixed(6)), stellen };
 }
 
-const rahmen = (titel, inhalt) => `<svg class="diagramm" viewBox="0 0 ${B} ${H}" role="img" aria-label="${maskiert(titel)}">${inhalt}</svg>`;
+const rahmen = (titel, inhalt) => `<svg class="diagramm" viewBox="0 0 ${B} ${H}" font-size="11" role="img" aria-label="${maskiert(titel)}">${inhalt}</svg>`;
 const linieY = (y, text) => `<line class="gitter" x1="${LINKS}" x2="${B - RECHTS}" y1="${n(y)}" y2="${n(y)}"/><text class="skala" x="${LINKS - 6}" y="${n(y + 3.5)}" text-anchor="end">${text}</text>`;
 
 export function saeulen({ werte, stellen, einheit, titel, gewaehlt = null }) {
@@ -36,23 +36,37 @@ export function saeulen({ werte, stellen, einheit, titel, gewaehlt = null }) {
 }
 
 const kurzDatum = d => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(2, 4)}`;
-export function linie({ werte, stellen, einheit, titel }) {
-  if (!werte.length) return rahmen(titel, '');
-  const alle = werte.map(w => w.wert), tief = Math.min(...alle), hoch = Math.max(...alle), spanne = achse(Math.max(hoch - tief, hoch * 0.02));
+const MONATE = 12, JAHRE = 8;
+// Mit Datum liegen die Punkte nach Tagen, ohne Datum gleichmäßig. Ein fehlender Wert unterbricht die Linie.
+export function linie({ werte, stellen, einheit, titel, gewaehlt = null }) {
+  const alle = werte.map(w => w.wert).filter(x => x !== null);
+  if (!alle.length) return rahmen(titel, '');
+  const tief = Math.min(...alle), hoch = Math.max(...alle), spanne = achse(Math.max(hoch - tief, hoch * 0.02));
   const von = Math.floor(tief / spanne.schritt + 1e-9) * spanne.schritt, stufen = Math.max(1, Math.ceil((hoch - von) / spanne.schritt - 1e-9));
   const unten = H - UNTEN, hoehe = unten - OBEN, y = x => unten - (x - von) / (stufen * spanne.schritt) * hoehe;
-  const weite = tage(werte[0].datum, werte.at(-1).datum), x = w => LINKS + 8 + (weite ? tage(werte[0].datum, w.datum) / weite : 0.5) * (B - LINKS - RECHTS - 16);
+  const nachTagen = !!werte[0].datum, weite = nachTagen ? tage(werte[0].datum, werte.at(-1).datum) : 0, platz = (B - LINKS - RECHTS) / werte.length;
+  const orte = werte.map((w, i) => (nachTagen ? LINKS + 8 + (weite ? tage(werte[0].datum, w.datum) / weite : 0.5) * (B - LINKS - RECHTS - 16) : LINKS + platz * (i + 0.5)));
   let aus = '';
   for (let s = 0; s <= stufen; s++) aus += linieY(y(von + s * spanne.schritt), fmt(von + s * spanne.schritt, spanne.stellen));
-  aus += `<polyline class="linie" points="${werte.map(w => `${n(x(w))},${n(y(w.wert))}`).join(' ')}"/>`;
-  const radius = werte.length > 40 ? 0 : 4;
+  const stuecke = [[]];
+  werte.forEach((w, i) => { if (w.wert === null) stuecke.push([]); else stuecke.at(-1).push(`${n(orte[i])},${n(y(w.wert))}`); });
+  for (const s of stuecke) if (s.length > 1) aus += `<polyline class="linie" points="${s.join(' ')}"/>`;
+  const viele = werte.length > 40;
   werte.forEach((w, i) => {
-    const text = maskiert(`${kurzDatum(w.datum)}, ${w.name}: ${fmt(w.wert, stellen)} ${einheit}`);
-    if (radius || i === werte.length - 1) aus += `<circle class="punkt" cx="${n(x(w))}" cy="${n(y(w.wert))}" r="4"/>`;
-    const links = i ? (x(werte[i - 1]) + x(w)) / 2 : 0, rechts = i < werte.length - 1 ? (x(werte[i + 1]) + x(w)) / 2 : B;
+    const text = maskiert(`${nachTagen ? `${kurzDatum(w.datum)}, ` : ''}${w.name}: ${w.wert === null ? 'keine Daten' : `${fmt(w.wert, stellen)} ${einheit}`}${w.wert !== null && w.art === 'cupra' ? ', laut Cupra' : ''}`);
+    const allein = w.wert !== null && (werte[i - 1]?.wert ?? null) === null && (werte[i + 1]?.wert ?? null) === null, an = gewaehlt !== null && w.schluessel === gewaehlt;
+    if (w.wert !== null && (!viele || allein || an || i === werte.length - 1)) aus += `<circle class="punkt${w.art === 'cupra' ? ' unvollstaendig' : ''}" cx="${n(orte[i])}" cy="${n(y(w.wert))}" r="${an ? 5.5 : 4}"/>`;
+    const links = i ? (orte[i - 1] + orte[i]) / 2 : 0, rechts = i < werte.length - 1 ? (orte[i + 1] + orte[i]) / 2 : B;
     aus += `<rect class="treffer" data-text="${text}" x="${n(links)}" y="0" width="${n(Math.max(0, rechts - links))}" height="${H}"><title>${text}</title></rect>`;
   });
-  aus += `<text class="skala" x="${LINKS}" y="${H - 5}">${kurzDatum(werte[0].datum)}</text>`;
-  if (weite) aus += `<text class="skala" x="${B - RECHTS}" y="${H - 5}" text-anchor="end">${kurzDatum(werte.at(-1).datum)}</text>`;
+  const marke = (x, t, anker, klasse = '') => `<text class="skala${klasse}" x="${n(x)}" y="${H - 5}"${anker ? ` text-anchor="${anker}"` : ''}>${maskiert(t)}</text>`;
+  if (nachTagen) {
+    aus += marke(LINKS, kurzDatum(werte[0].datum));
+    if (weite) aus += marke(B - RECHTS, kurzDatum(werte.at(-1).datum), 'end');
+  } else if (werte.length <= MONATE) werte.forEach((w, i) => { aus += marke(orte[i], w.kurz, 'middle', w.schluessel === gewaehlt ? ' gewaehlt' : ''); });
+  else {
+    const januar = werte.map((w, i) => i).filter(i => werte[i].schluessel.endsWith('-01')), jedes = Math.ceil(januar.length / JAHRE);
+    januar.filter((_, i) => i % jedes === 0).forEach(i => { aus += marke(Math.min(orte[i], B - RECHTS - 14), werte[i].schluessel.slice(0, 4), 'middle'); });
+  }
   return rahmen(titel, aus);
 }

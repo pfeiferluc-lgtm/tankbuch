@@ -1,6 +1,7 @@
 // Logik der Eingabeformulare, ohne Browser. Die Kennung entsteht beim Öffnen: Doppeltes Tippen auf „Speichern“ ergibt denselben Eintrag.
 import { PFLICHT, pruefe, sortiert } from '../kern/modell.js';
 import { ergaenze, fmt, leseZahl, runde } from '../kern/zahl.js';
+import { datumKurz, datumLang } from './dom.js';
 
 const DREI = ['liter', 'preis', 'gesamt'], STELLEN = { liter: 2, preis: 3, gesamt: 2, km: 0 };
 const zwei = n => String(n).padStart(2, '0');
@@ -72,6 +73,13 @@ export function pruefeVorschlag(f, vorauswahl, heuteText) {
   const leer = leerText(f.tankstelle) && leerText(f.ort), neu = !f.bearbeitet && f.datum === heuteText ? vorauswahl : null;
   if (f.vorgeschlagen ? f.datum === heuteText && !unberuehrt(f) : !(leer && neu)) return f;
   return { ...f, tankstelle: neu?.name ?? '', ort: neu?.ort ?? '', vorgeschlagen: Boolean(neu) };
+}
+// „Hier tanken“: nur die Tankstelle ändert sich. Für heute zählt sie wie ein Vorschlag vom Standort, in einem älteren Eintrag wie von Hand.
+export const setzeStelle = (f, { name, ort }, jetzt) => ({ ...f, tankstelle: name, ort, vorgeschlagen: f.datum === heute(jetzt) });
+export function wannText({ datum, zeit }, jetzt) {
+  const tag = d => heute(new Date(jetzt.getFullYear(), jetzt.getMonth(), jetzt.getDate() - d));
+  const wort = !datum ? 'Datum fehlt' : datum === tag(0) ? 'Heute' : datum === tag(1) ? 'Gestern' : datum.slice(0, 4) === tag(0).slice(0, 4) ? datumKurz(datum) : datumLang(datum);
+  return zeit ? `${wort}, ${zeit}` : wort;
 }
 export function entwurfLaden(text, eintraege, jetzt) {
   const neu = neuesFormular(jetzt);

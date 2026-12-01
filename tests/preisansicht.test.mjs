@@ -10,13 +10,13 @@ globalThis.setInterval = f => { takt = f; return 0; };
 globalThis.document.visibilityState = 'visible';
 const ST = n => ({ id: `0000000${n}-0000-4000-8000-000000000000`, name: `Station ${n}`, marke: ['ARAL', 'Shell', 'JET'][n - 1], strasse: 'Weg 1', ort: 'Musterstadt', lat: 50.1 + n / 100, lon: 7.8 });
 const text = e => (e.children ?? []).map(c => (typeof c === 'object' && c ? text(c) : String(c))).join(' ') + (e.textContent && !(e.children ?? []).length ? e.textContent : '');
-function baue({ schluessel = '12345678-1234-4234-8234-123456789012', stationen = [1, 2, 3], antwort = {}, orte = [], umkreis = [] } = {}) {
+function baue({ schluessel = '12345678-1234-4234-8234-123456789012', stationen = [1, 2, 3], antwort = {}, orte = [], umkreis = [], verlauf = null } = {}) {
   versatz = 0;
   const anfragen = { n: 0, aus: false, adressen: [] }, m = new Map(), merke = { hole: k => m.get(k) ?? null, setze: (k, v) => (v === null ? m.delete(k) : m.set(k, v)) };
   const preise = erzeugePreise({ merke, jetzt: () => Date.now() + versatz, fetch: async u => { anfragen.n++; anfragen.adressen.push(String(u)); if (anfragen.aus) throw new Error('offline'); return { ok: true, status: 200, json: async () => ({ ok: true, prices: antwort, stations: umkreis }) }; } });
   if (schluessel) preise.setzeSchluessel(schluessel);
   for (const n of stationen) preise.waehle(ST(n));
-  const speicher = { hole: async () => null, setze: async () => {} };
+  const speicher = { hole: async k => (k === 'preisverlauf' ? verlauf : null), setze: async () => {} };
   const app = { preise, speicher, zustand: { eintraege: [], fahrdaten: { staende: [], zeitraeume: [] }, stichtag: '2026-12-01' }, eingerichtet: () => false, dropbox: { verbunden: () => false }, tankstellen: async () => orte, einstellungen() {}, zeichne() {} };
   const a = ansichtPreise(app); a.el.hidden = false; a.el.contains = () => false;
   return { a, preise, anfragen, app };
@@ -91,7 +91,9 @@ test('Preise: die Quelle steht immer dabei', async () => {
   assert.match(text(a.el), /Tankerkönig \(CC BY 4\.0\)/);
 });
 const PREISE3 = { [ST(1).id]: { status: 'open', e5: 1.759, e10: 1.699, diesel: 1.609 }, [ST(2).id]: { status: 'open', e5: 1.739, e10: 1.679, diesel: 1.629 }, [ST(3).id]: { status: 'closed' } };
-const druecke = (a, wort) => a.el.alle(e => e.tagName === 'button' && text(e).trim() === wort)[0].feuere('click');
+// Karte und „In meiner Nähe“ stehen als Symbolknöpfe im Kopf.
+const knoepfe = a => [...a.kopf, ...a.el.alle(e => e.tagName === 'button')];
+const druecke = (a, wort) => knoepfe(a).find(e => text(e).trim() === wort).feuere('click');
 test('Preise: die Knöpfe zeigen eine andere Sorte nur vorübergehend', async () => {
   const { a, preise } = baue({ antwort: PREISE3 });
   a.aktualisiere(); await warte();
@@ -107,6 +109,210 @@ test('Preise: eine neue bevorzugte Sorte gilt sofort, auch nach einem Blick auf 
   await druecke(a, 'Diesel');
   preise.stelle({ sorte: 'e5' }); a.aktualisiere(); await warte();
   assert.match(text(a.el.alle(e => e.className === 'tafel-zeile')[0]), /1,75/);
+});
+test('Preise: Antippen öffnet die Seite der Tankstelle, mit gezeigter Sorte und Zeit der Preise', async () => {
+  const U = { id: ST(1).id.replace('1', '9'), name: 'Umkreis 9', brand: 'ARAL', street: 'Weg', houseNumber: '9', place: 'Ort', lat: 50.1, lng: 7.8, isOpen: true, e5: 1.7, e10: 1.6, diesel: 1.5 };
+  const { a, app, preise } = baue({ stationen: [1], antwort: PREISE3, umkreis: [U], orte: [{ name: 'X', ort: 'Musterstadt', lat: 50.1, lon: 7.8 }] }), auf = [];
+  app.oeffneStation = (s, umfeld) => auf.push([s, umfeld]);
+  a.aktualisiere(); await warte();
+  await druecke(a, 'Diesel');
+  // Wer mit der Tastatur öffnet, steht nach dem Schließen wieder auf derselben Zeile, auch wenn sie neu gezeichnet wurde.
+  const zeile = () => a.el.alle(e => e.className === 'tafel-zeile')[0], offene = zeile();
+  offene.focus();
+  await offene.feuere('click');
+  document.activeElement = null;
+  auf[0][1].beimSchliessen();
+  assert.notEqual(zeile(), offene);
+  assert.equal(document.activeElement, zeile());
+  // Ebenso, wenn die Liste im Hintergrund neu gezeichnet wird.
+  const alte = zeile();
+  a.aktualisiere();
+  assert.notEqual(zeile(), alte);
+  assert.equal(document.activeElement, zeile());
+  document.activeElement = null; auf.length = 0;
+  await zeile().feuere('click');
+  auf[0][1].beimSchliessen();
+  assert.equal(document.activeElement, null);
+  assert.deepEqual([auf[0][0].id, auf[0][1].sorte, auf[0][1].pos], [ST(1).id, 'diesel', null]);
+  versatz = 61000;
+  const feld = a.el.alle(e => e.name === 'ort')[0];
+  feld.value = 'Muster'; await feld.feuere('input');
+  await druecke(a, 'Musterstadt'); await warte();
+  const vorher = Date.now();
+  await a.el.alle(e => e.tagName === 'button' && e.className === 'wer' && /Umkreis 9/.test(text(e)))[0].feuere('click');
+  assert.equal(auf[1][0].name, 'Umkreis 9');
+  assert.ok(Math.abs(auf[1][0].zeit - vorher) < 5000);
+  // Wer nur nachsieht, verliert die Berechnung nicht. Wer die Auswahl ändert, rechnet neu.
+  const geo = { getCurrentPosition: ja => ja({ coords: { latitude: 50.1, longitude: 7.8, accuracy: 10 } }) }, alt = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', { value: { geolocation: geo }, configurable: true });
+  await druecke(a, 'Berechnen'); await warte();
+  if (alt) Object.defineProperty(globalThis, 'navigator', alt);
+  const beste = () => a.el.alle(e => e.className === 'beste').length;
+  assert.equal(beste(), 1);
+  await a.el.alle(e => e.className === 'wer' && /^\s*Station 1/.test(text(e)) && e.tagName === 'button')[0].feuere('click');
+  assert.equal(auf[2][0].id, ST(1).id);
+  auf[2][1].beimSchliessen();
+  assert.equal(beste(), 1);
+  preise.entferne(ST(1).id);
+  auf[2][1].beimSchliessen();
+  assert.equal(beste(), 0);
+});
+const glatt = e => text(e).replace(/\s+/g, ' ').trim();
+const klasse = (a, k) => a.el.alle(e => String(e.className).split(' ').includes(k))[0];
+// Preisverlauf der letzten Tage zu den Stunden 6 bis 22, um 18 Uhr am günstigsten.
+const tageVoll = (n, tage, kurve) => Array.from({ length: tage }, (_, i) => Array.from({ length: 17 }, (_, j) => { const w = 1.7 + kurve(j + 6); return [new Date(2027, 9, 4 - i, j + 6, 10).getTime(), ST(n).id, w + 0.06, w, w - 0.08]; })).flat();
+const abends = h => (h === 18 || h === 19 ? -0.06 : h < 9 ? 0.07 : 0);
+const uhrzeit = (t, ...d) => { const E = Date.now; Date.now = () => new Date(...d).getTime(); t.after(() => { Date.now = E; }); };
+test('Preise: jede Tankstelle bringt die Zeit ihrer eigenen Preise mit, auch nach einer späteren Umkreissuche', async t => {
+  const U = { id: ST(1).id.replace('1', '9'), name: 'Umkreis 9', brand: 'ARAL', street: 'Weg', houseNumber: '9', place: 'Ort', lat: 50.1, lng: 7.8, isOpen: true, e5: 1.7, e10: 1.6, diesel: 1.5 };
+  const E = Date.now, echt = E(); let um = 0;
+  Date.now = () => echt + um; t.after(() => { Date.now = E; });
+  const { a, app, preise } = baue({ stationen: [1, 2], antwort: { [ST(1).id]: PREISE3[ST(1).id] }, umkreis: [U], orte: [{ name: 'X', ort: 'Musterstadt', lat: 50.1, lon: 7.8 }] }), auf = [];
+  app.oeffneStation = s => auf.push(s);
+  a.aktualisiere(); await warte();
+  const suche = async () => { const feld = a.el.alle(e => e.name === 'ort')[0]; feld.value = 'Muster'; await feld.feuere('input'); await druecke(a, 'Musterstadt'); await warte(); };
+  um = 2 * 60000; await suche();
+  for (const z of a.el.alle(e => e.className === 'tafel-zeile')) await z.feuere('click');
+  assert.equal(auf[0].zeit, preise.stand().zeit, 'der Favorit behält die Zeit seiner Abfrage');
+  assert.ok(!Number.isFinite(auf[1].zeit), 'ohne Preis keine Zeit, sonst verdrängt er neuere Angaben');
+  await a.el.alle(e => e.className === 'wer' && /Umkreis 9/.test(text(e)))[0].feuere('click');
+  assert.equal(auf[2].zeit, echt + um);
+});
+test('Rat: noch teuer heißt warten, mit Uhrzeit, Dauer und Ersparnis bei der eingestellten Literzahl', async t => {
+  uhrzeit(t, 2027, 9, 5, 17, 30);
+  const { a, app } = baue({ antwort: PREISE3, verlauf: tageVoll(2, 6, abends) });
+  a.aktualisiere(); await warte();
+  const r = klasse(a, 'rat');
+  assert.equal(app.preislauf.lage().stimmung, 'teuer');
+  assert.equal(glatt(r), 'Super E10 noch teuer Ab 18 Uhr In 30 Minuten, meist 6 Cent weniger (2,40 € bei 40 l)');
+  assert.equal(glatt(r.alle(e => e.className === 'zahl')[0]), 'Ab 18 Uhr');
+});
+test('Rat: die Wartezeit in Stunden, wenn es noch länger dauert', async t => {
+  uhrzeit(t, 2027, 9, 5, 15, 40);
+  const { a } = baue({ antwort: PREISE3, verlauf: tageVoll(2, 6, abends) });
+  a.aktualisiere(); await warte();
+  assert.match(glatt(klasse(a, 'rat')), /In etwa 2 Stunden, meist 6 Cent weniger/);
+});
+test('Rat: gerade günstig heißt jetzt tanken', async t => {
+  uhrzeit(t, 2027, 9, 5, 18, 5);
+  const { a } = baue({ antwort: PREISE3, verlauf: tageVoll(2, 6, abends) });
+  a.aktualisiere(); await warte();
+  assert.equal(glatt(klasse(a, 'rat')), 'Super E10 gerade günstig Jetzt tanken Bei Station 2 wird es heute voraussichtlich nicht günstiger.');
+});
+test('Rat: ein Balken je Stunde, die günstigen und die aktuelle erkennbar, dazu die Werte als Text', async t => {
+  uhrzeit(t, 2027, 9, 5, 17, 30);
+  const { a } = baue({ antwort: PREISE3, verlauf: tageVoll(2, 6, abends) });
+  a.aktualisiere(); await warte();
+  const band = klasse(a, 'tagesband'), l = band.children, hat = k => l.map((e, i) => (String(e.className).split(' ').includes(k) ? i : null)).filter(i => i !== null);
+  assert.equal(l.length, 24); assert.equal(band.attrs['aria-hidden'], 'true');
+  assert.deepEqual(hat('an'), [18, 19]); assert.deepEqual(hat('jetzt'), [17]);
+  const hoch = l.map(e => parseFloat(e.style.height));
+  assert.deepEqual([hoch[3], hoch[23]], [0, 0], 'ohne Werte kein Balken');
+  assert.ok(hoch[7] === 100 && hoch[18] < hoch[12] && hoch[12] < 100 && hoch[18] > 0, String(hoch));
+  const k = a.el.alle(e => /^kachel/.test(e.className) && /Preise über den Tag/.test(text(e)))[0];
+  assert.match(glatt(k), /Im Schnitt bei Station 2 am günstigsten um 18 Uhr \(1,640 €\), am teuersten um 6 Uhr \(1,770 €\)\./);
+});
+test('Rat: gilt der gezeigten Sorte', async t => {
+  uhrzeit(t, 2027, 9, 5, 17, 30);
+  const { a } = baue({ antwort: PREISE3, verlauf: [...tageVoll(2, 6, abends), ...tageVoll(1, 6, () => 0)] });
+  a.aktualisiere(); await warte();
+  assert.match(glatt(klasse(a, 'rat')), /Super E10 noch teuer/);
+  await druecke(a, 'Diesel');
+  assert.match(glatt(klasse(a, 'rat')), /Diesel gerade günstig Jetzt tanken Bei Station 1/);
+});
+test('Rat: ohne Aussage steht der Grund da, ohne Balken und ohne Stimmungswort', async t => {
+  uhrzeit(t, 2027, 9, 5, 17, 30);
+  const faelle = [
+    [{ antwort: PREISE3, verlauf: tageVoll(2, 2, abends) }, 'Wann tanken Noch 3 Tage Dann hat der Helfer auf dem Mac genug Preise für eine Empfehlung (2 von 5 Tagen).'],
+    [{ antwort: PREISE3, verlauf: tageVoll(2, 4, abends) }, 'Wann tanken Noch 1 Tag Dann hat der Helfer auf dem Mac genug Preise für eine Empfehlung (4 von 5 Tagen).'],
+    [{ antwort: PREISE3 }, 'Wann tanken Der Preisverlauf fehlt gerade. Er kommt vom Helfer auf dem Mac über Dropbox.'],
+    [{ antwort: PREISE3, verlauf: tageVoll(2, 6, abends).filter(x => new Date(x[0]).getHours() !== 17) }, 'Wann tanken Für diese Uhrzeit gibt es noch keinen Preisverlauf.'],
+    [{ antwort: { [ST(1).id]: { status: 'closed' }, [ST(2).id]: { status: 'closed' }, [ST(3).id]: { status: 'closed' } } }, 'Wann tanken Gerade sind alle geschlossen.'],
+    [{ antwort: { [ST(1).id]: { status: 'open', diesel: 1.6, e5: false, e10: false } } }, 'Wann tanken Gerade ist kein Preis für Super E10 gemeldet.'],
+  ];
+  for (const [o, soll] of faelle) {
+    const { a } = baue(o);
+    a.aktualisiere(); await warte();
+    assert.equal(glatt(klasse(a, 'rat')), soll);
+    if (!/Für diese Uhrzeit/.test(soll)) assert.equal(klasse(a, 'tagesband'), undefined);
+  }
+});
+test('Rat: zu alte Preise ergeben keine Empfehlung', async t => {
+  uhrzeit(t, 2027, 9, 5, 17, 30);
+  const { a, anfragen } = baue({ antwort: PREISE3, verlauf: tageVoll(2, 6, abends) });
+  a.aktualisiere(); await warte();
+  anfragen.aus = true; Date.now = () => new Date(2027, 9, 5, 19, 0).getTime(); takt(); await warte();
+  assert.match(glatt(klasse(a, 'rat')), /^Wann tanken Die Preise sind älter als eine Stunde/);
+  assert.doesNotMatch(text(a.el), /noch teuer|gerade günstig|Jetzt tanken/);
+});
+test('Rat: ohne gewählte Tankstelle und solange nichts geladen ist steht er nicht da', async () => {
+  const leer = baue({ stationen: [] });
+  leer.a.aktualisiere(); await warte();
+  assert.equal(klasse(leer.a, 'rat'), undefined);
+  const vor = baue(); vor.anfragen.aus = true;
+  vor.a.aktualisiere(); await warte();
+  assert.equal(klasse(vor.a, 'rat'), undefined);
+});
+test('Tafel: Mehrkosten in Euro je Zeile bei der eingestellten Literzahl, keine bei der günstigsten', async () => {
+  const { a, preise } = baue({ antwort: PREISE3 });
+  a.aktualisiere(); await warte();
+  const zeilen = () => a.el.alle(e => e.className === 'tafel-zeile').map(glatt);
+  assert.match(zeilen()[0], /\+0,80 € bei 40 l/);
+  assert.match(zeilen()[1], /am günstigsten/); assert.doesNotMatch(zeilen()[1], /\+/);
+  assert.doesNotMatch(zeilen()[2], /\+|günstigsten/, 'geschlossen');
+  preise.stelle({ liter: 60 }); preise.waehle({ ...ST(1), alarm: 1.6 }); a.aktualisiere(); await warte();
+  assert.match(zeilen()[0], /\+1,20 € bei 60 l/);
+});
+test('Tafel: gleich teuer heißt beide am günstigsten, allein steht nichts dabei', async () => {
+  const gleich = { status: 'open', e5: 1.8, e10: 1.699, diesel: 1.6 };
+  const zwei = baue({ stationen: [1, 2], antwort: { [ST(1).id]: gleich, [ST(2).id]: gleich } });
+  zwei.a.aktualisiere(); await warte();
+  assert.ok(zwei.a.el.alle(e => e.className === 'tafel-zeile').every(e => /am günstigsten/.test(text(e)) && !/\+/.test(text(e))));
+  const eine = baue({ stationen: [1], antwort: { [ST(1).id]: gleich } });
+  eine.a.aktualisiere(); await warte();
+  assert.doesNotMatch(glatt(eine.a.el.alle(e => e.className === 'tafel-zeile')[0]), /günstigsten|\+/);
+});
+test('Sortenwechsel: die Stimmung folgt der gezeigten Sorte, nach dem Verlassen wieder der bevorzugten', async () => {
+  const { a, app } = baue({ antwort: PREISE3 }), ruf = [];
+  app.zeigeLage = (lage, sorte) => ruf.push([lage.beste?.name, sorte]);
+  a.aktualisiere(); await warte();
+  assert.equal(a.sorte(), 'e10');
+  await druecke(a, 'Diesel');
+  assert.deepEqual(ruf.at(-1), ['Station 1', 'diesel']); assert.equal(a.sorte(), 'diesel');
+  a.verlassen();
+  assert.deepEqual(ruf.at(-1), ['Station 2', 'e10']); assert.equal(a.sorte(), 'e10');
+  const n = ruf.length; a.verlassen();
+  assert.equal(ruf.length, n, 'nichts zu tun, nichts zu rufen');
+});
+test('Kopf: Karte und „In meiner Nähe“ sind Symbolknöpfe mit vorlesbarem Text', async () => {
+  const { a } = baue({ antwort: PREISE3 });
+  a.aktualisiere(); await warte();
+  assert.deepEqual(a.kopf.map(glatt), ['Karte', 'In meiner Nähe']);
+  assert.ok(a.kopf.every(e => e.tagName === 'button' && e.className === 'symbolknopf'));
+  assert.ok(a.kopf.every(e => e.alle(x => x.className === 'nur-vorlesen').length === 1 && e.alle(x => x.className === 'symbol').length === 1));
+  const [karte] = a.kopf;
+  await druecke(a, 'Karte');
+  assert.equal(a.kopf[0], karte, 'derselbe Knopf, damit der Fokus bleibt'); assert.equal(glatt(karte), 'Liste');
+  assert.equal(a.el.alle(e => e.className === 'karte').length, 1);
+  await druecke(a, 'Liste');
+  assert.equal(glatt(karte), 'Karte'); assert.equal(a.el.alle(e => e.className === 'karte').length, 0);
+});
+test('Kopf: solange keine Tankstelle gewählt ist, steht „In meiner Nähe“ auch ausgeschrieben da', async () => {
+  const sichtbar = a => a.el.alle(e => e.tagName === 'button' && e.className === 'neben' && glatt(e) === 'In meiner Nähe').length;
+  for (const [o, soll] of [[{ stationen: [] }, 1], [{ schluessel: null, stationen: [] }, 1], [{ antwort: PREISE3 }, 0]]) {
+    const { a } = baue(o); a.aktualisiere(); await warte();
+    assert.equal(sichtbar(a), soll);
+  }
+});
+test('Preise: Start und Preise teilen sich Abfrage, Verlauf und Logos', async () => {
+  const { a, app, anfragen } = baue({ antwort: PREISE3 });
+  assert.equal(typeof app.preislauf.aktualisiere, 'function');
+  await app.preislauf.aktualisiere();
+  assert.equal(anfragen.n, 1);
+  assert.equal(a.el.alle(e => e.className === 'tafel-zeile').length, 3, 'neue Preise erscheinen von selbst');
+  a.el.hidden = true; const davor = a.el.children;
+  versatz = 61000; await app.preislauf.aktualisiere();
+  assert.equal(a.el.children, davor, 'unsichtbar wird nicht gezeichnet');
 });
 test('Karte: Schilder mit Preis, die günstigste offene ist hervorgehoben, Antippen zeigt die Tankstelle', async () => {
   const { a } = baue({ antwort: PREISE3 });

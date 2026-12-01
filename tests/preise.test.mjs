@@ -163,3 +163,82 @@ test('die Auswahl kommt einmal in die Dropbox und nach einem Fehler beim nächst
   await w.p.teile(dropbox);
   assert.equal(schreiben, 3);
 });
+
+const DETAIL = { ok: true, station: { id: 'a', name: 'Aral', brand: 'ARAL', street: 'Weg', houseNumber: '1', place: 'ORT', lat: 50, lng: 8, isOpen: true, wholeDay: false, e5: 1.8, e10: 1.7, diesel: 1.6, openingTimes: [{ text: 'Mo-Fr', start: '06:00:00', end: '22:00:00' }], overrides: [] } };
+const WOCHE = 7 * 864e5;
+test('Einzelabruf: eine Anfrage mit Kennung und Schlüssel, bleibt nach Neustart sieben Tage frisch', async () => {
+  const w = bereit({ antwort: DETAIL });
+  assert.equal(w.p.gemerkt('a b'), null);
+  const x = await w.p.detail('a b');
+  assert.deepEqual(w.rufe, ['https://creativecommons.tankerkoenig.de/json/detail.php?id=a%20b&apikey=00000000-0000-0000-0000-000000000002']);
+  assert.deepEqual([x.zeit, x.detail.zeiten[0].bis, x.detail.e10], [1e12, '22:00', 1.7]);
+  const neu = erzeugePreise({ merke: w.merke, fetch: null, jetzt: () => w.uhr });
+  assert.deepEqual(neu.gemerkt('a b'), { ...x, frisch: true });
+  w.uhr += WOCHE - 1;
+  assert.equal(neu.gemerkt('a b').frisch, true);
+  w.uhr += 1;
+  assert.deepEqual([neu.gemerkt('a b').frisch, neu.gemerkt('a b').detail.name], [false, 'Aral']);
+});
+test('Einzelabruf und Preisabruf teilen sich die eine Anfrage je Minute', async () => {
+  const w = bereit();
+  assert.equal(w.p.rest(), 0);
+  await w.p.aktualisiere();
+  w.uhr += 20000;
+  assert.equal(w.p.rest(), 40);
+  await assert.rejects(w.p.detail('a'), e => e instanceof Geduld && e.sekunden === 40);
+  assert.equal(w.rufe.length, 1);
+  w.uhr += 40000; w.antwort = DETAIL;
+  await w.p.detail('a');
+  await w.p.aktualisiere();
+  await assert.rejects(w.p.detail('b'), Geduld);
+  assert.equal(w.rufe.length, 2);
+});
+test('Einzelabruf: ohne Schlüssel keine Anfrage, ein Fehler lässt den gemerkten Stand stehen', async () => {
+  const ohne = dienst({ antwort: DETAIL });
+  await assert.rejects(ohne.p.detail('a'), /Schlüssel/);
+  assert.equal(ohne.rufe.length, 0);
+  const w = bereit({ antwort: DETAIL });
+  await w.p.detail('a');
+  for (const aendere of [() => { w.netz = false; }, () => { w.netz = true; w.antwort = { ok: false, message: 'unbekannt' }; }, () => { w.antwort = { ok: true, station: {} }; }]) {
+    aendere(); w.uhr += 61000;
+    await assert.rejects(w.p.detail('a'), PreisFehler);
+    assert.equal(w.p.gemerkt('a').detail.name, 'Aral');
+  }
+});
+test('Einzelabruf: gemerkt werden höchstens dreißig, die ältesten fallen weg', async () => {
+  const w = bereit({ antwort: DETAIL });
+  for (let i = 0; i < 31; i++) { await w.p.detail('s' + i); w.uhr += 61000; }
+  await w.p.detail('s1'); w.uhr += 61000;
+  await w.p.detail('neu');
+  const neu = erzeugePreise({ merke: w.merke, fetch: null, jetzt: () => w.uhr });
+  assert.deepEqual(['s0', 's1', 's2', 's3', 'neu'].map(id => neu.gemerkt(id) !== null), [false, true, false, true, true]);
+  assert.equal(Object.keys(JSON.parse(w.merke.hole('tankbuch-preise-detail'))).length, 30);
+});
+test('Einzelabruf: ein beschädigter Merker zählt als leer', async () => {
+  for (const kaputt of ['{', '[]', 'null', '5', '{"a":null}', '{"a":{"zeit":"x","detail":{}}}', '{"a":{"zeit":5}}', '{"a":{"zeit":5,"detail":{"zeiten":"x","sonder":[]}}}', '{"a":{"zeit":5,"detail":{"zeiten":[null],"sonder":[]}}}', '{"a":{"zeit":5,"detail":{"zeiten":[],"sonder":[3]}}}']) {
+    const w = bereit({ antwort: DETAIL });
+    w.merke.setze('tankbuch-preise-detail', kaputt);
+    assert.equal(w.p.gemerkt('a'), null, kaputt);
+    assert.equal((await w.p.detail('a')).detail.name, 'Aral', kaputt);
+    assert.equal(w.p.gemerkt('a').frisch, true, kaputt);
+  }
+});
+test('Einzelabruf: bei vollem Speicher steht das Ergebnis trotzdem da', async () => {
+  const w = bereit({ antwort: DETAIL }), setze = w.merke.setze;
+  w.merke.setze = (k, v) => { if (k === 'tankbuch-preise-detail') throw new Error('QuotaExceededError'); setze(k, v); };
+  assert.equal((await w.p.detail('a')).detail.name, 'Aral');
+  assert.equal(w.p.gemerkt('a').detail.name, 'Aral');
+});
+test('Vorrang der offenen Tankstellenseite: keine anderen Anfragen', async () => {
+  const w = bereit({ antwort: DETAIL });
+  w.p.vorrang(true);
+  assert.equal(await w.p.aktualisiere(), null);
+  await assert.rejects(w.p.umkreis({ lat: 50, lon: 8 }, 5), e => e instanceof Geduld && e.sekunden > 0);
+  assert.equal(w.rufe.length, 0);
+  await w.p.detail('a');
+  assert.equal(w.rufe.length, 1);
+  w.p.vorrang(false);
+  w.uhr += 61000; w.antwort = { ok: true, prices: {} };
+  await w.p.aktualisiere();
+  assert.equal(w.rufe.length, 2);
+});

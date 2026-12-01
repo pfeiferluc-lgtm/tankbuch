@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const LAENDER = ['BW', 'BY', 'BE', 'BB', 'HB', 'HH', 'HE', 'MV', 'NI', 'NW', 'RP', 'SL', 'SN', 'ST', 'SH', 'TH'];
+export const LAENDER = ['BW', 'BY', 'BE', 'BB', 'HB', 'HH', 'HE', 'MV', 'NI', 'NW', 'RP', 'SL', 'SN', 'ST', 'SH', 'TH'];
 const SERVER = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
 const METER = 111195, DOPPELT = 100;
 
@@ -44,15 +44,15 @@ export function packe(elemente, orte, stand) {
 // Nur die nötigen Spalten. Die letzte Zeile nennt die Anzahl, denn bei CSV bricht Overpass ohne Fehlermeldung ab.
 const SPALTEN = { tankstellen: ['name', 'brand', 'operator', 'access', 'disused', 'abandoned', 'addr:city'], orte: ['name'] };
 const FILTER = { tankstellen: 'nwr[amenity=fuel](area.a)', orte: 'node[place~"^(city|town|village)$"][name](area.a)' };
-export const abfrage = (art, land) => `[out:csv(::lat,::lon,${SPALTEN[art].map(x => (x.includes(':') ? `"${x}"` : x)).join(',')},::count;false;"\\t")][timeout:280];area["ISO3166-2"="DE-${land}"][admin_level=4]->.a;${FILTER[art]}->.x;.x out center qt;.x out count;`;
-export function leseCsv(art, text) {
-  const zeilen = text.split(/\r?\n/).filter(z => z.trim()).map(z => z.split('\t')), breite = SPALTEN[art].length + 3, anzahl = zeilen.pop()?.at(-1);
+export const abfrage = (art, land, spalten = SPALTEN[art]) => `[out:csv(::lat,::lon,${spalten.map(x => (x.includes(':') ? `"${x}"` : x)).join(',')},::count;false;"\\t")][timeout:280];area["ISO3166-2"="DE-${land}"][admin_level=4]->.a;${FILTER[art]}->.x;.x out center qt;.x out count;`;
+export function leseCsv(art, text, spalten = SPALTEN[art]) {
+  const zeilen = text.split(/\r?\n/).filter(z => z.trim()).map(z => z.split('\t')), breite = spalten.length + 3, anzahl = zeilen.pop()?.at(-1);
   if (!zeilen.length || zeilen.some(z => z.length !== breite || z.at(-1)) || Number(anzahl) !== zeilen.length) throw new Error('Antwort unvollständig');
   const zahl = x => (x ? Number(x) : NaN);
-  return zeilen.map(([lat, lon, ...f]) => ({ lat: zahl(lat), lon: zahl(lon), tags: Object.fromEntries(SPALTEN[art].map((k, i) => [k, f[i]]).filter(([, w]) => w)) }));
+  return zeilen.map(([lat, lon, ...f]) => ({ lat: zahl(lat), lon: zahl(lon), tags: Object.fromEntries(spalten.map((k, i) => [k, f[i]]).filter(([, w]) => w)) }));
 }
 
-async function frage(text, lies = t => { const j = JSON.parse(t); if (j.remark) throw new Error(j.remark); return j.elements; }) {
+export async function frage(text, lies = t => { const j = JSON.parse(t); if (j.remark) throw new Error(j.remark); return j.elements; }) {
   for (let versuch = 0; ; versuch++) {
     try {
       const r = await fetch(SERVER[versuch % SERVER.length], { method: 'POST', headers: { 'User-Agent': 'tankstellenliste/1.0', 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ data: text }), signal: AbortSignal.timeout(300000) });

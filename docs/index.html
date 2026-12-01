@@ -7,8 +7,8 @@
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#edf1f2" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0b191d" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#e2ebf1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f1e28" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-title" content="Tankbuch">
 <meta name="format-detection" content="telephone=no">
 <title>Tankbuch</title>
@@ -18,18 +18,22 @@
 <link rel="stylesheet" href="stil.css">
 <script type="module" src="js/start.js"></script>
 </head>
-<body>
+<body data-ansicht="start">
+<div id="grund" aria-hidden="true"><div data-lage="ruhig"></div><div data-lage="guenstig"></div><div data-lage="teuer"></div></div>
 <header>
-  <h1>Tankbuch</h1>
-  <button type="button" id="status" class="arbeitet"></button>
-  <button type="button" id="zahnrad" aria-label="Einstellungen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5h9M18 6.5h3M3 12h3M12 12h9M3 17.5h10M19 17.5h2"/><circle cx="15" cy="6.5" r="2.6"/><circle cx="9" cy="12" r="2.6"/><circle cx="16" cy="17.5" r="2.6"/></svg></button>
+  <button type="button" id="zurueck" class="symbolknopf" aria-label="Zurück" hidden><span class="symbol" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></span></button>
+  <div class="titel"><h1 id="titel">Tankbuch</h1><p id="lage"></p></div>
+  <div id="kopfteil"></div>
+  <button type="button" id="status" hidden></button>
+  <button type="button" id="zahnrad" class="symbolknopf" aria-label="Einstellungen"><span class="symbol" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.4"/><circle cx="8" cy="17" r="2.4"/></svg></span><span class="punkt"></span></button>
 </header>
 <main id="inhalt"></main>
 <nav aria-label="Ansichten">
-  <button type="button" data-ansicht="tanken" aria-current="page">Tanken</button>
-  <button type="button" data-ansicht="preise" aria-current="false">Preise</button>
-  <button type="button" data-ansicht="verlauf" aria-current="false">Verlauf</button>
-  <button type="button" data-ansicht="statistik" aria-current="false">Statistik</button>
+  <button type="button" data-ansicht="start" aria-current="page"><span class="symbol" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4.2 18a9 9 0 1 1 15.6 0"/><path d="M12 14.5 16 9"/><circle cx="12" cy="14.8" r="1.2" fill="currentColor"/></svg></span><span>Start</span></button>
+  <button type="button" data-ansicht="preise" aria-current="false"><span class="symbol" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="13" rx="2"/><path d="M9 7h6M9 11.5h6M10 16v5M14 16v5"/></svg></span><span>Preise</span></button>
+  <button type="button" data-ansicht="tanken" class="zapf" aria-current="false"><span class="symbol" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h12M7 8h4"/><path d="M14 12h2a2 2 0 0 1 2 2v2.5a1.5 1.5 0 0 0 3 0V9.5L17.5 6"/></svg></span><span>Tanken</span></button>
+  <button type="button" data-ansicht="verlauf" aria-current="false"><span class="symbol" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><path d="M6 8v8M11 6h9M11 18h9M11 12h6"/></svg></span><span>Verlauf</span></button>
+  <button type="button" data-ansicht="statistik" aria-current="false"><span class="symbol" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 20v-7M12 20V5M19 20v-10"/></svg></span><span>Statistik</span></button>
 </nav>
 <div id="meldung" role="status" hidden></div>
 <noscript>Diese App braucht JavaScript.</noscript>
