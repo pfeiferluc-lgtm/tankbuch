@@ -56,3 +56,22 @@ test('Start: lässt sich eine Ansicht nicht zeichnen, gilt der Eintrag trotzdem 
   assert.ok(!w.meldungen.some(t => /Nicht gespeichert/.test(t)), w.meldungen.join(' | '));
   assert.match(w.teile.verlauf?.text() ?? w.text(), /20\.000/);
 });
+
+test('Start: eine neue Fassung wartet, solange die Strecke etwas enthält, und die Mitteilung führt zu den Favoriten', async () => {
+  const hoert = {}, gepostet = [], dienst = { controller: {}, addEventListener: (n, f) => { hoert[n] = f; }, register: async () => {}, getRegistration: async () => ({ waiting: { postMessage: t => gepostet.push(t) }, update: async () => {} }) };
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { serviceWorker: dienst } });
+  const sicht = [];
+  const starten = starte({ gemerkt: { 'tankbuch-preise': wahl([STATION]), 'tankbuch-preise-stand': PREISE } });
+  document.addEventListener = (n, f) => { if (n === 'visibilitychange') sicht.push(f); };
+  const w = await starten, zeige = async wert => { document.visibilityState = wert; for (const f of sicht) await f(); await warte(); };
+  const knopf = wort => w.teile.kopfteil.children.find(k => k.text().includes(wort)), feld = () => w.teile.inhalt.alle(e => e.name === 'nach')[0];
+  await zeige('hidden'); assert.deepEqual(gepostet, ['uebernehmen']);
+  await zeige('visible');
+  await w.teile.inhalt.alle(e => /koralle/.test(e.className))[0].feuere('click');
+  await knopf('Strecke').feuere('click'); await warte();
+  feld().value = 'Musterstadt';
+  await zeige('hidden'); assert.deepEqual(gepostet, ['uebernehmen'], 'die Eingabe bleibt');
+  await zeige('visible');
+  hoert.message({ data: 'preise' }); assert.equal(feld(), undefined); assert.match(w.text(), /Aral 1/);
+  await zeige('hidden'); assert.deepEqual(gepostet, ['uebernehmen'], 'auch neben der Strecke');
+});

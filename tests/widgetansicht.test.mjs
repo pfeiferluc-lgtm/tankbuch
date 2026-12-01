@@ -44,6 +44,13 @@ test('Widget: der Kurzname ist vorgeschlagen, wird gespeichert und geht in die �
   assert.equal(paket().tankstellen[1].name, 'Shell');
   assert.match(text(w.el), /Namen im Widget/);
 });
+test('Widget: bei mehr als drei Tankstellen gelten die ersten drei, und das steht da', () => {
+  const vier = baue({ stationen: [1, 2, 3, 1] }), satz = /Das Widget zeigt die drei, die du zuerst ausgewählt hast\./;
+  assert.doesNotMatch(text(vier.w.el), satz, 'doppelt zählt nicht');
+  vier.preise.waehle({ ...ST(3), id: 'die-vierte-00' }); vier.w.zeige();
+  assert.equal(vier.felder().length, 3); assert.match(text(vier.w.el), satz);
+  assert.deepEqual(vier.paket().tankstellen.map(s => s.id), [1, 2, 3].map(n => ST(n).id));
+});
 test('Widget: ein geleerter Kurzname fällt auf den Vorschlag zurück', async () => {
   const { paket, felder } = baue(), vorschlag = paket().tankstellen[0].name, f = felder()[0];
   f.value = 'X'; await f.feuere('change');
@@ -61,7 +68,7 @@ test('Widget: ohne ausgewählte Tankstellen geht „Nähe“ trotzdem, der Weg z
   const { w, paket, felder } = baue({ stationen: [] });
   assert.deepEqual(paket().tankstellen, []);
   assert.equal(felder().length, 0);
-  assert.match(text(w.el), /unter „Preise“/);
+  assert.match(text(w.el), /unter „Preise“ Tankstellen aus/);
   assert.doesNotMatch(text(w.el), /Namen im Widget/);
 });
 test('Widget: „Skript kopieren“ legt genau das Skript in die Zwischenablage', async () => {

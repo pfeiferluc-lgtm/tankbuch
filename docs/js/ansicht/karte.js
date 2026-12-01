@@ -4,15 +4,18 @@ import { entzerre, kacheln, KACHEL, passe, spannweite, vonWelt, ZOOM, zuWelt } f
 import { h } from './dom.js';
 
 const ADRESSE = 'https://tile.openstreetmap.org', ZUG = 6, SCHRITT = 60, UEBER = 80;
+// Strecke: heller Rand, damit die Linie auf hellen und dunklen Karten zu sehen ist.
+const LINIE = [[8, '#ffffff'], [4.5, '#1f6feb']];
 const px = (x, y) => `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
 
 export function erzeugeKarte({ waehle, dazu = [] }) {
   const flaeche = h('div', { class: 'karten-kacheln', 'aria-hidden': 'true' }), ebene = h('div', { class: 'karten-stifte' });
+  const leinwand = h('canvas', { class: 'karten-linie', hidden: true, 'aria-hidden': 'true' });
   const ich = h('span', { class: 'karten-ich', hidden: true, 'aria-hidden': 'true' });
   const bilder = new Map(), stifte = new Map(), finger = new Map();
-  let sicht = passe([], 340, 380), punkte = [], gewaehlt = null, gezogen = false, bewegt = false, geplant = false, hier = null;
+  let sicht = passe([], 340, 380), punkte = [], gewaehlt = null, gezogen = false, bewegt = false, geplant = false, hier = null, linie = [];
 
-  const el = h('div', { class: 'karte', tabindex: '0', role: 'group', 'aria-label': 'Karte der Tankstellen' }, flaeche, ebene, ich,
+  const el = h('div', { class: 'karte', tabindex: '0', role: 'group', 'aria-label': 'Karte der Tankstellen' }, flaeche, leinwand, ebene, ich,
     h('div', { class: 'karten-bedienung karten-zoom' }, h('button', { type: 'button', 'aria-label': 'Vergrößern', onclick: () => stufe(1) }, '+'), h('button', { type: 'button', 'aria-label': 'Verkleinern', onclick: () => stufe(-1) }, '−')),
     h('div', { class: 'karten-bedienung karten-suche' }, dazu),
     h('a', { class: 'karten-bedienung karten-quelle', target: '_blank', rel: 'noopener', href: 'https://www.openstreetmap.org/copyright' }, '© OpenStreetMap-Mitwirkende'));
@@ -25,6 +28,24 @@ export function erzeugeKarte({ waehle, dazu = [] }) {
     e.img = h('img', { alt: '', draggable: 'false', referrerpolicy: 'origin', onload: ende(true), onerror: ende(false), src: `${ADRESSE}/${k.z}/${k.x}/${k.y}.png` });
     flaeche.append(e.img);
     return e;
+  }
+  function ziehe(b, ho, ecke) {
+    leinwand.hidden = !linie.length;
+    const stift = linie.length ? leinwand.getContext?.('2d') : null;
+    if (!stift) return;
+    const dichte = globalThis.devicePixelRatio || 1, f = 2 ** sicht.z;
+    // Neue Maße leeren die Fläche.
+    leinwand.width = Math.round(b * dichte); leinwand.height = Math.round(ho * dichte);
+    stift.scale(dichte, dichte);
+    stift.lineJoin = stift.lineCap = 'round';
+    stift.beginPath();
+    let u = Infinity, v = Infinity;
+    linie.forEach((p, i) => {
+      const x = p.x * f - ecke.x, y = p.y * f - ecke.y;
+      if (Math.abs(x - u) + Math.abs(y - v) < 1 && i < linie.length - 1) return;
+      stift.lineTo(x, y); u = x; v = y;
+    });
+    for (const [dicke, farbe] of LINIE) { stift.lineWidth = dicke; stift.strokeStyle = farbe; stift.stroke(); }
   }
   function male() {
     const b = breite(), ho = hoehe();
@@ -39,6 +60,7 @@ export function erzeugeKarte({ waehle, dazu = [] }) {
       if (!da.has(n) && (alle || e.z === stufe || x > b || y > ho || x + g < 0 || y + g < 0)) { e.img.remove(); bilder.delete(n); continue; }
       e.img.style.transform = `${px(x, y)} scale(${((g + 0.5) / KACHEL).toFixed(4)})`;
     }
+    ziehe(b, ho, ecke);
     ich.hidden = !hier;
     if (hier) { const w = zuWelt(hier, sicht.z); ich.style.transform = px(w.x - ecke.x, w.y - ecke.y); }
     for (const s of entzerre(punkte.map(p => { const w = zuWelt(p, sicht.z); return { ...p, x: w.x - ecke.x, y: w.y - ecke.y, rang: p.id === gewaehlt ? -1 : p.rang }; }))) {
@@ -107,6 +129,7 @@ export function erzeugeKarte({ waehle, dazu = [] }) {
     el, mitte: () => ({ lat: sicht.lat, lon: sicht.lon }), weite: () => spannweite(sicht, sicht.z, breite(), hoehe()),
     zieht: () => finger.size > 0, bewegt: () => bewegt,
     standort(p) { hier = p; plane(); },
+    linie(strecke) { linie = strecke.map(p => zuWelt(p, 0)); plane(); },
     passe(liste) { sicht = passe(liste, breite() || 340, hoehe() || 380); bewegt = false; plane(); },
     // punkt: { id, lat, lon, rang, art: [Klassen], titel, inhalt: [Elemente] }
     zeige(neu, auswahl) {

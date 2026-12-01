@@ -5,7 +5,8 @@ import { leseOrt } from './kern/preisliste.js';
 export { PreisFehler };
 export class Geduld extends PreisFehler { constructor(s) { super(`Der Preisdienst erlaubt eine Anfrage je Minute. Noch ${s} Sekunden.`); this.sekunden = s; } }
 
-const DIENST = 'https://creativecommons.tankerkoenig.de/json/', MINUTE = 60000, HOECHSTENS = 3, WEITESTENS = 25;
+// Zehn Kennungen nimmt der Preisdienst in einer Anfrage.
+const DIENST = 'https://creativecommons.tankerkoenig.de/json/', MINUTE = 60000, HOECHSTENS = 10, WEITESTENS = 25;
 const K = { wahl: 'tankbuch-preise', stand: 'tankbuch-preise-stand', schluessel: 'tankbuch-preise-schluessel', anfrage: 'tankbuch-preise-anfrage', geteilt: 'tankbuch-preise-geteilt', ort: 'tankbuch-preise-ort', detail: 'tankbuch-preise-detail' };
 const FRISCH = 7 * 864e5, GEMERKT = 30;
 const DATEI = '/Mitteilungen/preise.json', VERLAUF = '/Mitteilungen/preisverlauf.json';
@@ -47,7 +48,7 @@ export function erzeugePreise({ fetch, merke, jetzt = Date.now }) {
     waehle({ id, name, marke, ort, strasse, lat, lon }) {
       const { tankstellen } = einstellungen();
       if (tankstellen.some(t => t.id === id)) return;
-      if (tankstellen.length >= HOECHSTENS) throw new PreisFehler('Es sind schon drei Tankstellen ausgewählt. Bitte zuerst eine entfernen.');
+      if (tankstellen.length >= HOECHSTENS) throw new PreisFehler('Es sind schon zehn Tankstellen ausgewählt. Bitte zuerst eine entfernen.');
       stelle({ tankstellen: [...tankstellen, { id, name, marke, ort, strasse, lat, lon }] });
     },
     entferne: id => stelle({ tankstellen: einstellungen().tankstellen.filter(t => t.id !== id) }),

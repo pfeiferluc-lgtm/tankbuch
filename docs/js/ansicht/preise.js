@@ -1,8 +1,9 @@
-// Ansicht „Preise“: drei gewählte Tankstellen mit Live-Preisen als Liste oder Karte, Empfehlung, beste Tankstelle und Umkreis.
+// Ansicht „Preise“: die gewählten Tankstellen mit Live-Preisen als Liste oder Karte, Empfehlung, beste Tankstelle und Umkreis.
 import { naechste } from '../kern/karte.js';
 import { kennzahlen } from '../kern/kennzahlen.js';
+import { mitRabatt } from '../kern/lage.js';
 import { markeVon } from '../kern/marken.js';
-import { entfernung, orteZu, rechne, SORTEN } from '../kern/preise.js';
+import { entfernung, rechne, SORTEN } from '../kern/preise.js';
 import { adresse } from '../kern/preisliste.js';
 import { grob, suchpunkt, umgebung } from '../kern/umgebung.js';
 import { fmt, leseZahl } from '../kern/zahl.js';
@@ -10,9 +11,10 @@ import { Geduld } from '../preise.js';
 import { erzeugePreislauf } from '../preislauf.js';
 import { frageStandort } from '../tankstellen.js';
 import { h, melde } from './dom.js';
-import { kachel, nurVorlesen, preisZahl, schild as zeichen, symbol, zeitText } from './domteile.js';
+import { cent, doppelpreis, kachel, nurVorlesen, ortsfeld, preisZahl, schild as zeichen, symbol, zeitText } from './domteile.js';
 import { erzeugeKarte } from './karte.js';
 import { preisrat, tagesverlauf } from './preisrat.js';
+import { erzeugeStrecke } from './strecke.js';
 
 const UMKREIS = 10, WEITESTENS = 25, ANNAHME_VERBRAUCH = 7;
 // Um die nächste Tankstelle wird immer gleich weit gesucht: Ein Umkreis nach Abstand verriete, wie weit das Gerät von ihr weg ist.
@@ -40,7 +42,9 @@ export function ansichtPreise(app) {
   const alle = () => { if (!p.schluessel()) return umkreis?.liste ?? []; const fav = favoriten(); return [...fav.map(s => ({ ...s, gemerkt: true })), ...(umkreis?.liste ?? []).filter(s => !fav.some(f => f.id === s.id))]; };
   // Der Umkreis nennt auch Preise geschlossener Tankstellen. Dort kann gerade niemand tanken, also zählen sie nicht.
   const wert = s => (s.offen === false ? null : s[sorte()] ?? null);
-  const anzeige = s => (wert(s) ? preisZahl(wert(s)) : h('span', { class: 'ohne' }, s.offen === false ? 'geschlossen' : '–'));
+  // Verglichen wird, was mit der Rabattkarte zu zahlen ist.
+  const rabatt = s => p.einstellungen().tankstellen.find(t => t.id === s.id)?.rabatt, zahlt = s => mitRabatt(wert(s), rabatt(s));
+  const anzeige = s => (wert(s) ? doppelpreis(wert(s), zahlt(s)) : h('span', { class: 'ohne' }, s.offen === false ? 'geschlossen' : '–'));
 
   async function aktualisiere(laut = false) {
     const neu = await lauf.aktualisiere();
@@ -59,9 +63,9 @@ export function ansichtPreise(app) {
   }
   const werknopf = (s, ...inhalt) => zeilenknopf('wer', s, ...inhalt);
   function tafel() {
-    const { liter } = p.einstellungen(), l = favoriten(), min = Math.min(...l.map(s => wert(s) ?? Infinity));
+    const { liter } = p.einstellungen(), l = favoriten(), min = Math.min(...l.map(s => zahlt(s) ?? Infinity));
     const dazu = s => {
-      const mehr = (wert(s) - min) * liter;
+      const mehr = (zahlt(s) - min) * liter;
       return !wert(s) || l.length < 2 ? null : mehr < 0.005 ? h('em', {}, 'am günstigsten') : h('span', {}, `+${euro(mehr)} bei ${fmt(liter, 0)} l`);
     };
     return kachel({ class: 'tafel' }, l.map(s => zeilenknopf('tafel-zeile', s, schild(s),
@@ -82,7 +86,7 @@ export function ansichtPreise(app) {
     const e = p.einstellungen(), v = kennzahlen(app.zustand).verbrauch, liter = h('input', { inputmode: 'numeric', name: 'liter', value: String(e.liter) });
     liter.addEventListener('change', () => { const x = leseZahl(liter.value); if (x >= 5 && x <= 120) { p.stelle({ liter: x }); beste = null; zeichne(); } else melde('Bitte 5 bis 120 Liter.'); });
     return h('div', { class: 'feldgruppe' }, h('h2', {}, 'Beste Tankstelle'), h('label', { class: 'feld' }, h('span', {}, 'Liter, die du tanken willst'), liter),
-      beste?.length ? h('ol', { class: 'beste' }, beste.map((b, i) => h('li', {}, schild(b), werknopf(b, h('strong', {}, b.name), h('span', {}, `etwa ${fmt(b.km, 1)} km, ${euro(b.kosten)} mit Fahrt`), i === 0 && b.ersparnis >= 0.01 ? h('em', {}, `spart ${euro(b.ersparnis)} gegenüber ${b.gegen}`) : null)))) : beste ? h('p', { class: 'hilfe' }, 'Gerade ist keine Tankstelle mit Preis geöffnet.') : null,
+      beste?.length ? h('ol', { class: 'beste' }, beste.map((b, i) => h('li', {}, schild(b), werknopf(b, h('strong', {}, b.name), h('span', {}, `etwa ${fmt(b.km, 1)} km, ${euro(b.kosten)} mit Fahrt`), b.rabatt ? h('span', { class: 'rabattpreis' }, 'Rabatt schon abgezogen') : null, i === 0 && b.ersparnis >= 0.01 ? h('em', {}, `spart ${euro(b.ersparnis)} gegenüber ${b.gegen}`) : null)))) : beste ? h('p', { class: 'hilfe' }, 'Gerade ist keine Tankstelle mit Preis geöffnet.') : null,
       h('button', { type: 'button', class: 'neben', onclick: findeBeste }, 'Berechnen'),
       h('p', { class: 'hilfe' }, `Preis, Rabatt und Hin- und Rückweg mit ${fmt(v ?? ANNAHME_VERBRAUCH, 1)} l/100 km${v ? '' : ' (angenommen)'}. Entfernungen sind geschätzt. Dein Standort bleibt auf dem Gerät.`));
   }
@@ -132,15 +136,9 @@ export function ansichtPreise(app) {
   // Solange nichts gewählt ist, steht der Knopf aus dem Kopf auch ausgeschrieben da.
   const naehesuche = (gross = false) => [gross ? h('button', { type: 'button', class: 'neben', onclick: () => inDerNaehe() }, 'In meiner Nähe') : '', naehe ? h('p', { class: 'hilfe', role: 'status' }, naehe) : ''];
   function ortssuche() {
-    const treffer = h('div', { class: 'treffer-liste' });
-    const suche = h('input', { type: 'search', name: 'ort', autocomplete: 'off', placeholder: 'Ort', 'aria-label': 'Ort suchen', value: umkreis?.ort ?? '' });
-    suche.addEventListener('input', async () => {
-      const orte = orteZu(await app.tankstellen(), suche.value);
-      treffer.replaceChildren(...(!orte.length && suche.value.trim().length > 1 ? [h('p', { class: 'hilfe' }, 'Kein Ort mit diesem Anfang gefunden.')] : []), ...orte.map(o => h('button', { type: 'button', class: 'neben', async onclick() {
-        if (await sucheUm(o, UMKREIS)) { ziel = 'umkreis'; gewaehlt = null; zeichne(); }
-      } }, o.ort)));
+    return ortsfeld(() => app.tankstellen(), { name: 'ort', placeholder: 'Ort', 'aria-label': 'Ort suchen', value: umkreis?.ort ?? '' }, async o => {
+      if (await sucheUm(o, UMKREIS)) { ziel = 'umkreis'; gewaehlt = null; zeichne(); }
     });
-    return [suche, treffer];
   }
   const nimm = s => { try { p.waehle(s); } catch (e) { melde(e.message); return; } geaendert(); aktualisiere(); };
 
@@ -155,15 +153,16 @@ export function ansichtPreise(app) {
     if (!umkreis.liste.length) melde('Hier sind keine Tankstellen gemeldet.');
     ziel = null; zeichne();
   }
+  const fern = s => (umkreis?.nah && s.weg !== undefined ? `${fmt(s.weg, 1)} km` : '');
+  function stift(s, min) {
+    const mit = p.schluessel(), w = wert(s), z = zahlt(s), ab = w && z < w, gut = w && z === min, stand = !mit ? fern(s) : w ? `${fmt(w, 3)} €` : s.offen === false ? 'geschlossen' : 'kein Preis';
+    return { id: s.id, lat: s.lat, lon: s.lon, rang: gut ? 0 : s.gemerkt ? 1 : 2 + (z ?? 9), art: [gut ? 'guenstig' : '', s.gemerkt ? 'gemerkt' : ''], titel: [s.name, stand, ab ? `mit Rabatt ${fmt(z, 3)} €` : '', gut ? 'am günstigsten' : '', s.gemerkt ? 'ausgewählt' : ''].filter(Boolean).join(', '),
+      inhalt: [schild(s), w ? preisZahl(w) : mit ? h('span', { class: 'ohne' }, '–') : '', s.gemerkt ? h('span', { class: 'stern', 'aria-hidden': 'true' }, '★') : '', ab ? h('span', { class: 'abzug', 'aria-hidden': 'true' }, `−${cent(rabatt(s))} ct`) : ''] };
+  }
   function fuelleKarte() {
-    const l = alle(), mit = p.schluessel(), min = Math.min(...l.map(s => wert(s) ?? Infinity));
-    const fern = s => (umkreis?.nah && s.weg !== undefined ? `${fmt(s.weg, 1)} km` : '');
+    const l = alle(), mit = p.schluessel(), min = Math.min(...l.map(s => zahlt(s) ?? Infinity));
     karte.standort(meinPunkt());
-    karte.zeige(l.map(s => {
-      const w = wert(s), gut = w && w === min, stand = !mit ? fern(s) : w ? `${fmt(w, 3)} €` : s.offen === false ? 'geschlossen' : 'kein Preis';
-      return { id: s.id, lat: s.lat, lon: s.lon, rang: gut ? 0 : s.gemerkt ? 1 : 2 + (w ?? 9), art: [gut ? 'guenstig' : '', s.gemerkt ? 'gemerkt' : ''], titel: [s.name, stand, gut ? 'am günstigsten' : '', s.gemerkt ? 'ausgewählt' : ''].filter(Boolean).join(', '),
-        inhalt: [schild(s), w ? preisZahl(w) : mit ? h('span', { class: 'ohne' }, '–') : '', s.gemerkt ? h('span', { class: 'stern', 'aria-hidden': 'true' }, '★') : ''] };
-    }), gewaehlt);
+    karte.zeige(l.map(s => stift(s, min)), gewaehlt);
     const s = l.find(x => x.id === gewaehlt);
     wahl.replaceChildren(s
       ? h('div', { class: 'kartenwahl' }, schild(s), werknopf(s, h('strong', {}, s.name), h('span', {}, [s.strasse, s.ort, fern(s)].filter(Boolean).join(', '))), mit ? anzeige(s) : '',
@@ -185,7 +184,7 @@ export function ansichtPreise(app) {
       const marken = [...new Set(umkreis.liste.map(s => markeVon(s.marke, s.name).text))].sort();
       const wahl = h('select', { 'aria-label': 'Marke', onchange: e => { markeNur = e.target.value; zeichne(); } }, h('option', { value: '' }, 'alle Marken'), marken.map(m => h('option', { value: m, selected: m === markeNur }, m)));
       const reihe = h('select', { 'aria-label': 'Reihenfolge', onchange: e => { ordnung = e.target.value; zeichne(); } }, [['preis', 'nach Preis'], ['weg', 'nach Entfernung']].map(([k, t]) => h('option', { value: k, selected: k === ordnung }, t)));
-      const l = umkreis.liste.filter(s => !markeNur || markeVon(s.marke, s.name).text === markeNur).sort((a, b) => (!mit || ordnung === 'weg' ? a.weg - b.weg : (wert(a) ?? 9) - (wert(b) ?? 9) || a.weg - b.weg));
+      const l = umkreis.liste.filter(s => !markeNur || markeVon(s.marke, s.name).text === markeNur).sort((a, b) => (!mit || ordnung === 'weg' ? a.weg - b.weg : (zahlt(a) ?? 9) - (zahlt(b) ?? 9) || a.weg - b.weg));
       teile.push(h('div', { class: 'filter' }, wahl, mit ? reihe : ''), h('ul', { class: 'umkreis' }, (ganz ? l : l.slice(0, ERSTE)).map(s => h('li', {}, schild(s), werknopf(s, h('strong', {}, s.name), h('span', {}, `${[s.strasse, s.ort].filter(Boolean).join(', ')}, ${fmt(s.weg, 1)} km`)), ...(!mit ? [routeLink(s)] : [anzeige(s),
         tankstellen.some(t => t.id === s.id) ? h('span', { class: 'dabei' }, 'ausgewählt') : h('button', { type: 'button', class: 'klein', onclick: () => nimm(s) }, 'Anzeigen')])))));
       if (!ganz && l.length > ERSTE) teile.push(h('button', { type: 'button', class: 'neben', onclick() { ganz = true; zeichne(); } }, `Alle ${l.length} zeigen`));
@@ -210,18 +209,22 @@ export function ansichtPreise(app) {
       h('p', { class: 'hilfe' }, 'Damit öffnest du die öffentliche Preisliste von benzinpreis-aktuell.de. Der Ort bleibt auf diesem Gerät.'));
   }
   const knopf = onclick => h('button', { type: 'button', class: 'symbolknopf', onclick });
-  const schalter = knopf(() => { art = art === 'karte' ? 'liste' : 'karte'; zeichne(); }), nah = knopf(() => inDerNaehe());
+  const schalter = knopf(() => { art = art === 'karte' ? 'liste' : 'karte'; zeichne(); }), nah = knopf(() => { if (art === 'strecke') art = 'liste'; inDerNaehe(); });
+  const unterwegs = knopf(() => { art = art === 'strecke' ? 'liste' : 'strecke'; zeichne(); });
   nah.replaceChildren(symbol('nah'), nurVorlesen('In meiner Nähe'));
+  unterwegs.replaceChildren(symbol('strecke'), nurVorlesen('Strecke'));
   function zeigeSchalter() {
     const [bild, text] = art === 'karte' ? ['liste', 'Liste'] : ['karte', 'Karte'];
     schalter.replaceChildren(symbol(bild), nurVorlesen(text));
+    unterwegs.setAttribute('aria-pressed', String(art === 'strecke'));
   }
   // Die angewählte Zeile (Tastatur) bleibt angewählt, auch wenn sie neu entsteht.
-  function zeichne() {
+  function behalteFokus(f) {
     const fokus = [...knoepfe].find(([, k]) => k === document.activeElement)?.[0];
-    baue();
+    f();
     if (fokus) knoepfe.get(fokus).focus({ preventScroll: true });
   }
+  const zeichne = () => behalteFokus(baue);
   function baue() {
     const { tankstellen, sorte: lieb } = p.einstellungen(), stand = p.stand();
     if (lieb !== bevorzugt) { bevorzugt = lieb; schau = null; }
@@ -231,7 +234,7 @@ export function ansichtPreise(app) {
     const kartenhinweis = h('p', { class: 'hilfe' }, 'Die Kartenbilder lädt die App von OpenStreetMap. Der Dienst sieht dabei den gezeigten Ausschnitt und deine IP-Adresse, nicht deinen genauen Standort.');
     if (!p.schluessel()) {
       const einrichten = [h('div', { class: 'feldgruppe' }, h('h2', {}, 'Preise einrichten'), h('p', {}, 'Für Live-Preise braucht die App deinen kostenlosen Schlüssel von Tankerkönig.'), h('button', { type: 'button', class: 'haupt', onclick: app.einstellungen }, 'Schlüssel eintragen')), preisliste()];
-      el.replaceChildren(...naehesuche(true), ...(art === 'karte' ? [karte.el, wahl, ortskarte(), ...einrichten, kartenhinweis] : [umkreisListe(), ...einrichten]));
+      el.replaceChildren(...(art === 'strecke' ? [] : naehesuche(true)), ...(art === 'karte' ? [karte.el, wahl, ortskarte(), ...einrichten, kartenhinweis] : art === 'strecke' ? einrichten : [umkreisListe(), ...einrichten]));
       if (art === 'karte') zeigeKarte();
       return;
     }
@@ -240,12 +243,17 @@ export function ansichtPreise(app) {
     const fehler = lauf.fehler(), alt = stand ? ` Preise vom ${zeitText(stand.zeit)}.`.replace(/vom (?=\d\d:)/, 'von ') : '';
     const standZeile = tankstellen.length ? h('div', { class: 'preisstand' }, h('span', { class: fehler ? 'achtung' : '' }, fehler ? fehler + alt : stand ? `Stand ${zeitText(stand.zeit)}, aktualisiert sich alle 5 Minuten` : 'Preise werden geladen'), h('button', { type: 'button', class: 'klein', onclick: () => aktualisiere(true) }, 'Aktualisieren')) : '';
     const nachweis = h('p', { class: 'hilfe' }, 'Preise: Markttransparenzstelle für Kraftstoffe über Tankerkönig (CC BY 4.0).');
+    if (art === 'strecke') {
+      el.replaceChildren(sorten, strecke.el, nachweis, kartenhinweis);
+      strecke.zeichne();
+      return;
+    }
     if (art === 'karte') {
       el.replaceChildren(sorten, ...naehesuche(!tankstellen.length), karte.el, wahl, standZeile, ortskarte(), nachweis, kartenhinweis);
       zeigeKarte();
       return;
     }
-    const oben = tankstellen.length ? [...rat(), tafel(), standZeile, besteTankstelle()] : [h('p', { class: 'hilfe' }, 'Tippe auf „In meiner Nähe“ oder suche unten einen Ort. Dann wähle bis zu drei Tankstellen für die Anzeige.')];
+    const oben = tankstellen.length ? [...rat(), tafel(), standZeile, besteTankstelle()] : [h('p', { class: 'hilfe' }, 'Tippe auf „In meiner Nähe“ oder suche unten einen Ort. Dann wähle bis zu zehn Tankstellen für die Anzeige.')];
     el.replaceChildren(sorten, ...naehesuche(!tankstellen.length), ...oben, umkreisListe(), nachweis);
   }
   const stimme = () => app.zeigeLage?.(lauf.lage(sorte()), sorte());
@@ -253,12 +261,17 @@ export function ansichtPreise(app) {
   const tippt = () => el.contains(document.activeElement) && ['INPUT', 'SELECT'].includes(document.activeElement?.tagName?.toUpperCase());
   // Ein Ergebnis, auf das jemand wartet, kommt nach dem Tippen.
   const nachher = () => { if (tippt()) setTimeout(nachher, 1000); else zeichne(); };
-  const leise = () => { if (!tippt() && !karte.zieht()) zeichne(); };
+  const leise = () => { if (!tippt() && !karte.zieht() && !strecke.zieht()) zeichne(); };
   const sichtbar = () => !el.hidden && document.visibilityState === 'visible';
-  setInterval(() => { if (sichtbar() && lauf.faellig()) aktualisiere(); }, 30000);
+  const strecke = erzeugeStrecke({ app, keinVerzeichnis: KEIN_VERZEICHNIS, sichtbar: () => sichtbar() && art === 'strecke', zahlt, anzeige, schild, werknopf, oeffne, routeLink, stift, behalteFokus });
+  // Die eine Anfrage je Minute gehört der Streckensuche, solange sie läuft.
+  const faellig = () => !strecke.sucht() && lauf.faellig();
+  setInterval(() => { if (sichtbar() && faellig()) aktualisiere(); }, 30000);
   lauf.beobachte(() => { if (!el.hidden) leise(); });
   return {
-    el, kopf: [schalter, nah], sorte,
+    el, kopf: [schalter, nah, unterwegs], sorte, belegt: strecke.belegt,
+    // Wer von außen zu den Preisen kommt, will seine Tankstellen sehen.
+    zeigeFavoriten() { if (art === 'strecke') { art = 'liste'; zeichne(); } },
     verlassen() {
       pos = null; naehe = ''; gang++;
       if (schau) { schau = null; stimme(); }
@@ -267,7 +280,7 @@ export function ansichtPreise(app) {
       if (el.hidden) return;
       leise();
       lauf.ladeDropbox();
-      if (lauf.faellig()) aktualisiere();
+      if (faellig()) aktualisiere();
     },
   };
 }

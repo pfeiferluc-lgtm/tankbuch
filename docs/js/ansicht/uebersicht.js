@@ -6,7 +6,7 @@ import { startwerte } from '../kern/uebersicht.js';
 import { fmt } from '../kern/zahl.js';
 import { datumLang, h } from './dom.js';
 import { balken, kurve } from './domkurve.js';
-import { kachel, preisZahl, schild, symbol, vonZeit } from './domteile.js';
+import { doppelpreis, kachel, preisZahl, rabattpreis, schild, symbol, vonZeit } from './domteile.js';
 import { heute } from './formular.js';
 import { monatsfrage } from './monatsfrage.js';
 
@@ -20,17 +20,22 @@ export function ansichtStart(app) {
   const el = h('section', { id: 'start', class: 'ansicht start' }, frage.el, hinweis, kacheln);
   let bild = '';
 
-  const pillen = (stationen, lage) => (stationen.length ? h('div', { class: 'pillen' }, stationen.map(s => h('button', { type: 'button', onclick: () => app.oeffneStation(s) },
-    h('span', {}, marke(s)), s.offen && s.preis ? preisZahl(s.preis) : h('span', {}, s.offen ? '–' : 'geschlossen')))) : null);
+  const PILLEN = 4;
+  function pillen(stationen) {
+    const zeigt = stationen.length > PILLEN ? PILLEN - 1 : PILLEN, mehr = stationen.length - zeigt;
+    return stationen.length ? h('div', { class: 'pillen' }, stationen.slice(0, zeigt).map(s => h('button', { type: 'button', onclick: () => app.oeffneStation(s) },
+      h('span', {}, marke(s)), s.offen && s.preis ? preisZahl(s.preis) : h('span', {}, s.offen ? '–' : 'geschlossen'), s.offen && s.zahlt < s.preis ? rabattpreis(s.zahlt) : null)),
+    mehr > 0 ? h('button', { type: 'button', onclick: () => app.oeffnePreise() }, `${mehr} weitere`) : null) : null;
+  }
 
   function preis(lage, { sorte, liter }) {
     const leer = (titel, text, ziel) => kachel({ class: 'petrol preiskachel', onclick: ziel }, h('h2', {}, titel), absatz(text));
-    const zurPreisansicht = () => app.waehle('preise');
+    const zurPreisansicht = () => app.oeffnePreise();
     const stand = lage.alt ? `Preise ${vonZeit(lage.zeit)}` : '';
     if (lage.art === 'schluessel') return leer('Preise einrichten', 'Mit deinem kostenlosen Schlüssel von Tankerkönig stehen hier die Live-Preise.', () => app.einstellungen());
-    if (lage.art === 'wahl') return leer('Tankstellen wählen', 'Wähle bis zu drei, dann steht hier die günstigste.', zurPreisansicht);
+    if (lage.art === 'wahl') return leer('Tankstellen wählen', 'Wähle bis zu zehn, dann steht hier die günstigste.', zurPreisansicht);
     if (lage.art === 'leer') return leer(lauf.fehler() ? 'Noch keine Preise' : 'Preise werden geladen', lauf.fehler(), zurPreisansicht);
-    if (lage.art !== 'da') return kachel({ class: 'petrol preiskachel' }, h('h2', {}, lage.art === 'geschlossen' ? 'Gerade alle geschlossen' : `Kein Preis für ${SORTEN[sorte]} gemeldet`), absatz(stand), pillen(lage.andere, lage));
+    if (lage.art !== 'da') return kachel({ class: 'petrol preiskachel' }, h('h2', {}, lage.art === 'geschlossen' ? 'Gerade alle geschlossen' : `Kein Preis für ${SORTEN[sorte]} gemeldet`), absatz(stand), pillen(lage.andere));
 
     const { beste, andere, rat, unterschied } = lage;
     const teuerste = andere.filter(s => s.offen && s.preis).at(-1);
@@ -40,8 +45,8 @@ export function ansichtStart(app) {
     return kachel({ class: 'petrol preiskachel' },
       h('button', { type: 'button', onclick: () => app.oeffneStation(beste) },
         h('span', { class: 'preiskopf' }, schild(beste, lauf.logos()), h('span', {}, h('strong', {}, beste.name), h('small', {}, `${SORTEN[sorte]}${wort}`)), symbol('weiter')),
-        h('span', { class: 'preiszeile' }, preisZahl(beste.preis), dazu ? h('small', {}, dazu) : null)),
-      pillen(andere, lage));
+        h('span', { class: 'preiszeile' }, doppelpreis(beste.preis, beste.zahlt), dazu ? h('small', {}, dazu) : null)),
+      pillen(andere));
   }
   function verbrauch(v) {
     return kachel({ class: 'mint halb', onclick: () => app.oeffneStatistik('alle') }, h('h2', {}, 'Verbrauch'),
@@ -61,7 +66,7 @@ export function ansichtStart(app) {
     s ? absatz(s.kmJahr === null ? `am ${datumLang(s.datum)}` : `${fmt(s.kmJahr, 0)} km in diesem Jahr`) : null);
   function guenstig(lage) {
     const g = guenstigKachel(lage);
-    return kachel({ class: 'koralle schmal', onclick: () => app.waehle('preise') }, h('h2', {}, 'Günstig'), h('span', { class: 'zahl' }, g.wert), absatz(g.unter));
+    return kachel({ class: 'koralle schmal', onclick: () => app.oeffnePreise() }, h('h2', {}, 'Günstig'), h('span', { class: 'zahl' }, g.wert), absatz(g.unter));
   }
 
   // Neu gezeichnet wird nur, was sich geändert hat: So springt beim Vorlesen nichts.

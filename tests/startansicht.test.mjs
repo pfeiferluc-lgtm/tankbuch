@@ -20,7 +20,7 @@ function app({ lage = da(), eintraege = [], verbunden = true, faellig = false, f
     eingerichtet: () => true, dropbox: { verbunden: () => verbunden }, tankstellen: async () => [],
     preise: { einstellungen: () => ({ sorte: 'diesel', liter: 40, tankstellen: [A, B, C] }) },
     preislauf: { lage: () => lage, logos: () => ({}), fehler: () => fehler, faellig: () => faellig, beobachte() {}, async aktualisiere() { ruf.push('abfrage'); return true; }, async ladeDropbox() { ruf.push('dropbox'); } },
-    waehle: n => ruf.push(`ansicht ${n}`), einstellungen: () => ruf.push('einstellungen'), oeffneStation: s => ruf.push(`station ${s.id}`), oeffneStatistik: w => ruf.push(`statistik ${w}`), zeigeStand: () => ruf.push('stand'),
+    waehle: n => ruf.push(`ansicht ${n}`), oeffnePreise: () => ruf.push('favoriten'), einstellungen: () => ruf.push('einstellungen'), oeffneStation: s => ruf.push(`station ${s.id}`), oeffneStatistik: w => ruf.push(`statistik ${w}`), zeigeStand: () => ruf.push('stand'),
     async sichere(e) { stub.zustand = { ...stub.zustand, eintraege: [...stub.zustand.eintraege, e] }; },
   };
   const a = ansichtStart(stub);
@@ -40,6 +40,17 @@ test('Start: Preiskachel mit Preis, Unterschied bei der eingestellten Literzahl 
   assert.match(t(k), /Shell 1,60 9 1,609/);
   assert.doesNotMatch(t(k), /günstig|teuer/);
 });
+test('Start: bis zu vier weitere als Pille, darüber drei und der Weg zu den übrigen', async test_ => {
+  am(test_, 2027, 9, 5, 17, 30);
+  const weitere = n => Array.from({ length: n }, (_, i) => ({ ...B, id: `w${i}`, preis: 1.6 + i / 100 })), geschlossen = n => ({ ...leer('geschlossen'), andere: weitere(n) });
+  for (const [lage, n, pillen, letzte] of [[da, 4, 4, /JET/], [da, 5, 4, /^2 weitere$/], [da, 9, 4, /^6 weitere$/], [geschlossen, 4, 4, /JET/], [geschlossen, 10, 4, /^7 weitere$/]]) {
+    const { a, ruf } = app({ lage: lage === da ? da({ andere: weitere(n) }) : lage(n) }), l = a.el.alle(e => e.className === 'pillen')[0].children;
+    assert.equal(l.length, pillen); assert.match(t(l.at(-1)), letzte); assert.match(t(l[0]), /1,60 0/);
+    await l.at(-1).feuere('click');
+    assert.ok(ruf.includes(n > 4 ? 'favoriten' : 'station w3'), JSON.stringify(ruf));
+  }
+});
+test('Start: ohne Auswahl steht da, wie viele gehen', () => assert.match(app({ lage: leer('wahl') }).text(), /Wähle bis zu zehn/));
 test('Start: „noch teuer“ mit Uhrzeit und geschätzter Ersparnis', test_ => {
   am(test_, 2027, 9, 5, 17, 30);
   const { a } = app({ lage: da({ stimmung: 'teuer', rat: { art: 'warten', stunde: 18, preis: 1.519, ersparnis: 1.6, cent: 4 } }) });
@@ -79,9 +90,9 @@ test('Start: Leerfälle der Preiskachel führen zum nächsten Schritt', test_ =>
   am(test_, 2027, 9, 5, 17, 30);
   const probe = (art, wort, ziel, mehr = {}) => { const { a, ruf } = app({ lage: { ...leer(art), ...mehr.lage }, fehler: mehr.fehler }); const k = kachel(a, 'petrol'); assert.match(t(k), wort); ruf.length = 0; k.feuere('click'); assert.deepEqual(ruf, [ziel]); };
   probe('schluessel', /Preise einrichten/, 'einstellungen');
-  probe('wahl', /Tankstellen wählen/, 'ansicht preise');
-  probe('leer', /Preise werden geladen/, 'ansicht preise');
-  probe('leer', /Keine Verbindung zum Preisdienst\./, 'ansicht preise', { fehler: 'Keine Verbindung zum Preisdienst.' });
+  probe('wahl', /Tankstellen wählen/, 'favoriten');
+  probe('leer', /Preise werden geladen/, 'favoriten');
+  probe('leer', /Keine Verbindung zum Preisdienst\./, 'favoriten', { fehler: 'Keine Verbindung zum Preisdienst.' });
   const zu = app({ lage: { ...leer('geschlossen'), andere: [{ ...A, offen: false }, { ...B, offen: false }], zeit: ZEIT } });
   assert.match(t(kachel(zu.a, 'petrol')), /Gerade alle geschlossen/);
   const ohne = app({ lage: { ...leer('ohne'), andere: [{ ...A, preis: null }], zeit: ZEIT } });
@@ -127,7 +138,7 @@ test('Start: jeder Tipp führt zum richtigen Ziel', test_ => {
   const { a, ruf } = app({ eintraege: [stand('2027-10-01', 30000)] });
   ruf.length = 0;
   for (const k of ['mint', 'butter', 'himmel', 'koralle']) kachel(a, k).feuere('click');
-  assert.deepEqual(ruf, ['statistik alle', 'statistik uebersicht', 'stand', 'ansicht preise']);
+  assert.deepEqual(ruf, ['statistik alle', 'statistik uebersicht', 'stand', 'favoriten']);
   ruf.length = 0;
   for (const b of kachel(a, 'petrol').alle(e => e.tagName === 'button')) b.feuere('click');
   assert.deepEqual(ruf, ['station a', 'station b', 'station c']);
@@ -186,4 +197,14 @@ test('Start: während jemand in der Monatsabfrage tippt, wird nicht neu gezeichn
   a.aktualisiere();
   assert.equal(a.el.alle(e => e.name === 'km')[0], vorher);
   globalThis.document.activeElement = null;
+});
+
+test('Start: mit Rabatt steht klein daneben, was du zahlst, groß bleibt der Preis an der Säule', test_ => {
+  am(test_, 2027, 9, 5, 17, 30);
+  const k = kachel(app({ lage: da({ beste: { ...A, zahlt: 1.549 }, andere: [{ ...B, zahlt: 1.569 }, { ...C, zahlt: 1.609 }] }) }).a, 'petrol');
+  assert.match(t(k), /1,559 mit Rabatt 1,54 9 1,549/);
+  assert.match(t(k), /JET 1,58 9 1,589 mit Rabatt 1,56 9 1,569/);
+  assert.match(t(k), /Shell 1,60 9 1,609$/);
+  const zu = kachel(app({ lage: { ...leer('geschlossen'), andere: [{ ...B, offen: false, zahlt: 1.5 }] } }).a, 'petrol');
+  assert.doesNotMatch(t(zu), /Rabatt/);
 });

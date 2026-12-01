@@ -61,9 +61,13 @@ svg { display: block; }
 .symbol svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .zahl, .preis { font-weight: 780; font-variant-numeric: tabular-nums; letter-spacing: -0.015em; }
 .preis sup { font-size: 0.56em; line-height: 0; vertical-align: baseline; position: relative; top: -0.58em; margin-left: 0.04em; }
+/* Rabattkarte: groß der Preis an der Säule, grün darunter der mit Rabatt. */
+.doppelpreis { display: grid; justify-items: end; gap: 5px; width: min-content; }
+.rabattpreis { padding: 2px 8px; border-radius: 10px; background: var(--m); color: var(--mt); font-size: 0.8rem; font-weight: 650; line-height: 1.25; letter-spacing: 0; text-align: center; }
+.rabattpreis.rabattpreis .preis { font-size: inherit; line-height: inherit; letter-spacing: 0; white-space: nowrap; }
 .nur-vorlesen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .zusatz { color: var(--l); font-size: 0.86rem; font-weight: 400; letter-spacing: 0; }
-.hilfe { font-size: 0.88rem; color: var(--l); }
+.hilfe { font-size: 0.88rem; color: var(--l); overflow-wrap: anywhere; }
 .leer { padding: 32px 0; text-align: center; color: var(--l); text-wrap: balance; }
 
 /* Grund, Kopf, Leiste */
@@ -101,6 +105,8 @@ nav .zapf .symbol { width: 60px; height: 60px; padding: 17px; border-radius: 50%
 nav .zapf:active .symbol { transform: scale(0.94); }
 nav button:focus-visible { outline-offset: -4px; }
 body[data-ansicht="tanken"] :is(nav, #status, #zahnrad) { display: none; }
+/* Neben drei Knöpfen ist kein Platz für Worte, den Stand zeigt der Punkt am Zahnrad. */
+body[data-ansicht="preise"] #status { display: none; }
 
 /* Kacheln */
 .kachel { position: relative; min-width: 0; padding: 16px 18px; border: 0; border-radius: 28px; background: var(--kf, var(--f)); color: inherit; box-shadow: inset 0 0 0 1px var(--kante); text-align: left; }
@@ -237,9 +243,11 @@ details[open] > summary::after { transform: translateY(2px) rotate(225deg); }
 .preiszeile .preis { font-size: min(4.7rem, 22cqw); line-height: 1; letter-spacing: -0.03em; }
 .preiszeile small { flex: 1 1 5.6rem; padding-bottom: 8px; text-align: right; text-wrap: balance; }
 .pillen { display: flex; flex-wrap: wrap; gap: 9px; }
-.pillen > button { flex: 1 1 7.6rem; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 46px; padding: 4px 14px; border: 0; border-radius: 18px; background: var(--pille); color: inherit; font-size: 0.94rem; font-weight: 600; text-align: left; }
+.pillen > button { flex: 1 1 7.6rem; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; align-items: center; gap: 2px 8px; min-height: 46px; padding: 4px 14px; border: 0; border-radius: 18px; background: var(--pille); color: inherit; font-size: 0.94rem; font-weight: 600; text-align: left; }
 .pillen > button > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pillen .preis { font-size: 1.18rem; }
+.pillen .rabattpreis { grid-column: 1 / -1; justify-self: end; margin-right: -6px; }
+.preiszeile .doppelpreis { justify-items: start; width: auto; }
 .preiskachel h2 { font-size: 1.24rem; font-weight: 750; }
 .preiskachel .klein { background: var(--pille); }
 @container (max-width: 15.8rem) { .kacheln > .halb, .kacheln > .gross, .kacheln > .schmal { grid-column: span 6; min-height: 0; } }
@@ -264,12 +272,19 @@ details[open] > summary::after { transform: translateY(2px) rotate(225deg); }
 button.wer { align-content: center; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 0.88rem; line-height: 1.25; text-align: left; }
 .wer strong { font-size: 1rem; font-weight: 700; overflow-wrap: anywhere; }
 .wer span { color: var(--l); }
+.wer .rabattpreis { justify-self: start; color: var(--mt); }
 .wer em { font-style: normal; font-weight: 650; }
 .preisstand { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 0 6px; font-size: 0.86rem; color: var(--l); }
 .feldgruppe { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); padding: 16px 18px; border-radius: 28px; background: var(--f); box-shadow: inset 0 0 0 1px var(--kante); }
 .filter { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.treffer-liste { display: grid; gap: 8px; }
+.treffer-liste { display: grid; gap: 8px; overflow-wrap: anywhere; }
 .treffer-liste:empty { display: none; }
+.strecke { display: grid; gap: 11px; grid-template-columns: minmax(0, 1fr); }
+.strecke-wahl { display: grid; gap: 4px; }
+.strecke-wahl > span { font-size: 0.86rem; color: var(--l); }
+.strecke > .sorten button { flex-shrink: 1; }
+.strecke-stand { text-wrap: balance; padding: 0 6px; font-size: 0.94rem; font-variant-numeric: tabular-nums; }
+.strecke-wege { grid-column: 2 / -1; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .beste, .umkreis { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .beste li, .umkreis li { display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 8px 0; }
 .umkreis li + li { border-top: 1px solid var(--teiler); }
@@ -278,6 +293,8 @@ button.wer { align-content: center; min-height: 44px; padding: 0; border: 0; bac
 .umkreis .klein, .umkreis .dabei { grid-column: 2 / -1; justify-self: end; }
 .umkreis a.klein { grid-column: auto; }
 #umkreis { scroll-margin-top: calc(env(safe-area-inset-top, 0px) + 12px); }
+#preise { container-type: inline-size; }
+@container (max-width: 16rem) { :is(.tafel-zeile, .umkreis li, .kartenwahl) > :is(.preis, .doppelpreis, .ohne) { grid-column: 2 / -1; justify-self: end; width: auto; } }
 .dabei, .ohne { color: var(--l); font-size: 0.86rem; }
 
 /* Tankstelle */
@@ -302,6 +319,7 @@ button.wer { align-content: center; min-height: 44px; padding: 0; border: 0; bac
 .drei-sorten > div { flex: 1 1 4.7rem; padding: 11px 4px 12px; border-radius: 20px; text-align: center; font-size: 0.88rem; }
 .drei-sorten dt, .drei-sorten dd { margin: 0; }
 .drei-sorten dd { font-size: min(1.56rem, 8.4vw); line-height: 1.25; font-weight: 780; }
+.drei-sorten .doppelpreis { justify-items: center; margin: 0 auto; }
 .drei-sorten .bevorzugt { background: var(--ak); color: var(--aufak); }
 .zeiten { margin: 8px 0 0; display: grid; gap: 3px; font-size: 0.94rem; }
 .zeiten > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; }
@@ -459,6 +477,7 @@ details > .schritte { padding-top: 4px; }
 .karten-kacheln, .karten-stifte { position: absolute; inset: 0; }
 .karten-stifte { pointer-events: none; }
 .karten-kacheln { filter: saturate(0.75); }
+.karten-linie { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
 .karten-kacheln img { position: absolute; left: 0; top: 0; width: 256px; height: 256px; max-width: none; transform-origin: 0 0; pointer-events: none; }
 .karten-ich { position: absolute; left: 0; top: 0; translate: -50% -50%; width: 20px; height: 20px; border: 3px solid #ffffff; border-radius: 50%; background: #1f6feb; z-index: 2; box-shadow: 0 0 0 8px rgb(31 111 235 / 0.22), 0 1px 4px rgb(0 0 0 / 0.4); pointer-events: none; }
 .karten-ich[hidden] { display: none; }
@@ -469,6 +488,7 @@ details > .schritte { padding-top: 4px; }
 .stift .preis { font-size: 1.18rem; line-height: 1; }
 .stift .ohne { min-width: 20px; color: inherit; font-size: 1rem; text-align: center; }
 .stift .stern { position: absolute; left: -6px; top: -8px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #ffde96; color: #4a3200; font-size: 0.74rem; line-height: 1; }
+.stift .abzug { position: absolute; right: -8px; bottom: calc(100% - 11px); padding: 2px 6px; border-radius: 10px; background: #c4eed6; color: #0d3b2a; font-size: 0.74rem; font-weight: 650; line-height: 1.2; white-space: nowrap; }
 .stift.guenstig { background: #ffde96; color: #3a2700; }
 .stift.an { outline: 3px solid #ffffff; outline-offset: 0; }
 .stift:focus-visible { outline: 3px solid #ffffff; outline-offset: 0; }

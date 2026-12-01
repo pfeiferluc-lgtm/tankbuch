@@ -8,6 +8,7 @@ export const ICON = {
   regler: '<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.4"/><circle cx="8" cy="17" r="2.4"/>',
   nah: '<path d="M20.5 3.5 3.5 10.6l7 2.9 2.9 7z"/>',
   karte: '<path d="M9 4 3 6.5v13.5L9 17.5l6 2.5 6-2.5V4l-6 2.5zM9 4v13.5M15 6.5V20"/>',
+  strecke: '<circle cx="6" cy="18.5" r="2.2"/><circle cx="18" cy="5.5" r="2.2"/><path d="M8.2 18.5h7.3a3.2 3.2 0 0 0 0-6.5h-7a3.2 3.2 0 0 1 0-6.5h7.3"/>',
   liste: '<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>',
   weiter: '<path d="m9 5 7 7-7 7"/>',
   runter: '<path d="m6 9 6 6 6-6"/>',

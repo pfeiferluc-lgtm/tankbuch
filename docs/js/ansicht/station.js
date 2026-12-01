@@ -1,13 +1,13 @@
 // Seite einer Tankstelle: alle Preise, Öffnungszeiten, Automat, Bezahlen, Alarm und Rabatt, Route und „Hier tanken“.
 import { alsPunkt, ordneZu, PUNKTE } from '../kern/angaben.js';
-import { ALT } from '../kern/lage.js';
+import { ALT, mitRabatt } from '../kern/lage.js';
 import { markeVon } from '../kern/marken.js';
 import { satz, sondertage, zeilen } from '../kern/oeffnung.js';
 import { entfernung, SORTEN } from '../kern/preise.js';
 import { fmt, leseZahl } from '../kern/zahl.js';
 import { Geduld } from '../preise.js';
 import { datumLang, dialog, h, melde } from './dom.js';
-import { kachel, preisZahl, schild, symbol, symbolknopf, vonZeit, zeitText } from './domteile.js';
+import { cent, doppelpreis, kachel, schild, symbol, symbolknopf, vonZeit, zeitText } from './domteile.js';
 import { heute } from './formular.js';
 
 const ALLE = 5 * 60000;
@@ -74,12 +74,12 @@ export function oeffneStation(app, s, { pos = null, sorte = null, beimSchliessen
     stern.setAttribute('aria-label', 'Favorit');
   }
   function zeichnePreise() {
-    const [neu] = quellen(), q = quellen().find(hatPreis), offen = neu && Date.now() - neu.zeit <= ALT ? neu.offen : null, g = id && p.gemerkt(id);
+    const [neu] = quellen(), q = quellen().find(hatPreis), offen = neu && Date.now() - neu.zeit <= ALT ? neu.offen : null, g = id && p.gemerkt(id), rabatt = favorit()?.rabatt;
     const text = g ? satz(g.detail, offen ?? null, new Date()) : offen === true ? 'Geöffnet' : offen === false ? 'Geschlossen' : '';
     if (stand.textContent !== text) stand.textContent = text;
     stand.hidden = !text;
-    preise.replaceChildren(h('dl', { class: 'drei-sorten' }, Object.entries(SORTEN).map(([k, t]) => h('div', { class: k === lieb() ? 'bevorzugt' : null }, h('dt', {}, t), h('dd', {}, q?.[k] ? preisZahl(q[k]) : '–')))),
-      ...(q ? [h('p', {}, neu.offen === false ? `Letzter gemeldeter Preis ${vonZeit(q.zeit)}` : `Stand ${zeitText(q.zeit)}`)] : []));
+    preise.replaceChildren(h('dl', { class: 'drei-sorten' }, Object.entries(SORTEN).map(([k, t]) => h('div', { class: k === lieb() ? 'bevorzugt' : null }, h('dt', {}, t), h('dd', {}, q?.[k] ? doppelpreis(q[k], mitRabatt(q[k], rabatt)) : '–')))),
+      ...(q ? [h('p', {}, neu.offen === false ? `Letzter gemeldeter Preis ${vonZeit(q.zeit)}` : `Stand ${zeitText(q.zeit)}`)] : []), q && rabatt ? h('p', {}, `Groß steht der Preis an der Säule, grün der mit deinem Rabatt von ${cent(rabatt)} Cent je Liter.`) : '');
   }
   let bild = null;
   function zeichneZeiten() {
@@ -136,7 +136,7 @@ export function oeffneStation(app, s, { pos = null, sorte = null, beimSchliessen
 
   // ------------------------------ Favorit: Stern, Alarm, Rabatt
   const extras = h('div', { class: 'station-extras' });
-  const geaendert = () => { app.preislauf.neu(); app.preislauf.ladeDropbox(); };
+  const geaendert = () => { zeichnePreise(); app.preislauf.neu(); app.preislauf.ladeDropbox(); };
   function schalteStern() {
     const f = favorit();
     if (f) { entfernt = { alarm: f.alarm, rabatt: f.rabatt }; p.entferne(id); } else {
@@ -158,7 +158,7 @@ export function oeffneStation(app, s, { pos = null, sorte = null, beimSchliessen
     extras.replaceChildren(
       kachel({}, h('h2', {}, 'Preisalarm'), h('label', { class: 'feld' }, h('span', {}, `Melden, wenn ${SORTEN[p.einstellungen().sorte]} höchstens so viel kostet (€/l)`), feld('alarm', f.alarm, 3, 0.5, 4, 'Der Wunschpreis', 'z. B. 1,659')),
         h('p', { class: 'quelle' }, 'Der Helfer auf dem Mac prüft alle 15 Minuten, solange der Mac wach ist, und meldet sich höchstens einmal am Tag je Tankstelle.')),
-      kachel({}, h('h2', {}, 'Rabattkarte'), h('label', { class: 'feld' }, h('span', {}, 'Rabatt in Cent je Liter'), feld('rabatt', f.rabatt, 1, 0, 30, 'Der Rabatt', 'z. B. 1')), h('p', { class: 'quelle' }, 'Zählt bei „Beste Tankstelle“ mit.')));
+      kachel({}, h('h2', {}, 'Rabattkarte'), h('label', { class: 'feld' }, h('span', {}, 'Rabatt in Cent je Liter'), feld('rabatt', f.rabatt, 1, 0, 30, 'Der Rabatt', 'z. B. 1')), h('p', { class: 'quelle' }, 'Beim Vergleichen zählt der Preis mit Rabatt. Preisalarm, Preisverlauf und Widget nehmen den Preis an der Säule.')));
   }
 
   // ------------------------------ Aufbau

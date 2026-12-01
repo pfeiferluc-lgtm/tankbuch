@@ -2,6 +2,8 @@
 import { empfehlung } from './preise.js';
 
 export const ALT = 36e5;
+// Was mit der Rabattkarte zu zahlen ist (Rabatt in Cent je Liter), auf 0,1 Cent genau: Gleiches muss beim Vergleichen gleich sein.
+export const mitRabatt = (preis, rabatt) => (preis === null ? null : Math.round(preis * 1000 - (rabatt || 0) * 10) / 1000);
 const STELLE = { e5: 2, e10: 3, diesel: 4 };
 const ohne = (art, mehr = {}) => ({ art, stimmung: 'ruhig', beste: null, andere: [], unterschied: 0, rat: { art: 'fehlt' }, zeit: null, alt: false, ...mehr });
 
@@ -10,13 +12,13 @@ export function preislage({ schluessel, wahl, stand, verlauf, sorte = wahl.sorte
   if (!wahl.tankstellen.length) return ohne('wahl');
   const bekannt = wahl.tankstellen.filter(t => stand?.preise?.[t.id]);
   if (!bekannt.length) return ohne('leer');
-  const alle = wahl.tankstellen.map(t => ({ ...t, offen: stand.preise[t.id]?.offen ?? false, preis: stand.preise[t.id]?.[sorte] ?? null }));
+  const alle = wahl.tankstellen.map(t => ({ ...t, offen: stand.preise[t.id]?.offen ?? false, preis: stand.preise[t.id]?.[sorte] ?? null })).map(t => ({ ...t, zahlt: mitRabatt(t.preis, t.rabatt) }));
   const rang = t => (t.offen && t.preis ? 0 : t.offen ? 1 : 2);
-  const reihe = [...alle].sort((a, b) => rang(a) - rang(b) || (a.preis ?? 9) - (b.preis ?? 9));
+  const reihe = [...alle].sort((a, b) => rang(a) - rang(b) || (a.zahlt ?? 9) - (b.zahlt ?? 9));
   const mitPreis = reihe.filter(t => t.offen && t.preis), zeit = stand.zeit, alt = jetzt.getTime() - zeit > ALT;
   if (!mitPreis.length) return ohne(bekannt.some(t => stand.preise[t.id].offen) ? 'ohne' : 'geschlossen', { andere: reihe, zeit, alt });
 
-  const beste = mitPreis[0], unterschied = (mitPreis.at(-1).preis - beste.preis) * wahl.liter;
+  const beste = mitPreis[0], unterschied = (mitPreis.at(-1).zahlt - beste.zahlt) * wahl.liter;
   let rat = verlauf ? empfehlung(verlauf, beste.id, sorte, jetzt, beste.preis) : { art: 'fehlt' };
   if (rat.art === 'warten') rat = { ...rat, ersparnis: (beste.preis - rat.preis) * wahl.liter, cent: Math.round((beste.preis - rat.preis) * 100) };
   const stimmung = alt ? 'ruhig' : { jetzt: 'guenstig', warten: 'teuer' }[rat.art] ?? 'ruhig';

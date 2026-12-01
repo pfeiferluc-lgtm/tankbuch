@@ -1,9 +1,15 @@
 // Bausteine, die in mehreren Ansichten vorkommen.
 import { markeVon } from '../kern/marken.js';
+import { zielorte } from '../kern/strecke.js';
+import { fmt } from '../kern/zahl.js';
 import { h, preis } from './dom.js';
 import { ICON } from './symbole.js';
 
 export { preis as preisZahl };
+// Groß steht immer der Preis an der Säule, klein und grün der mit Rabattkarte.
+export const rabattpreis = zahlt => h('span', { class: 'rabattpreis' }, 'mit\u00a0Rabatt ', preis(zahlt));
+export const doppelpreis = (anSaeule, zahlt) => (zahlt < anSaeule && zahlt !== null ? h('span', { class: 'doppelpreis' }, preis(anSaeule), rabattpreis(zahlt)) : preis(anSaeule));
+export const cent = x => fmt(x, Number.isInteger(x) ? 0 : 1);
 export const nurVorlesen = text => h('span', { class: 'nur-vorlesen' }, text);
 
 export function symbol(name) {
@@ -15,6 +21,18 @@ export const symbolknopf = (name, text, onclick, attrs = {}) => h('button', { ty
 export function schild(station, logos) {
   const m = markeVon(station.marke, station.name), bild = logos?.[m.art];
   return bild ? h('span', { class: 'logo' }, h('img', { src: bild, alt: m.text })) : h('span', { class: `logo schild ${m.art}` }, m.text);
+}
+
+export const ortsname = o => (o.bei ? `${o.ort} (bei ${o.bei})` : o.ort);
+// Suchfeld für Orte aus dem Verzeichnis. Gleichnamige Orte stehen einzeln da.
+export function ortsfeld(tankstellen, attrs, nimm) {
+  const treffer = h('div', { class: 'treffer-liste' }), eingabe = h('input', { type: 'search', autocomplete: 'off', ...attrs });
+  eingabe.addEventListener('input', async () => {
+    const orte = zielorte(await tankstellen(), eingabe.value);
+    treffer.replaceChildren(...(!orte.length && eingabe.value.trim().length > 1 ? [h('p', { class: 'hilfe' }, 'Kein Ort mit diesem Anfang gefunden.')] : []),
+      ...orte.map(o => h('button', { type: 'button', class: 'neben', onclick: () => nimm(o) }, ortsname(o))));
+  });
+  return [eingabe, treffer];
 }
 
 // Eine Kachel mit Ziel ist ein Knopf.

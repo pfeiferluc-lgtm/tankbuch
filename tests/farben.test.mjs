@@ -9,6 +9,8 @@ const TEXTE = [
   ['--t', '--f'], ['--l', '--f'], ['--rot', '--f'], ['--bern', '--f'], ['--t', '--f', '--zh'], ['--l', '--f', '--zh'],
   ['--pt', '--pe'], ['--ps', '--pe'], ['--pt', '--pe', '--pille'], ['--ps', '--pe', '--pille'],
   ['--st', '--s'], ['--mt', '--m'], ['--bt', '--b'], ['--kt', '--ko'], ['--mt', '--m', '--zh'], ['--st', '--s', '--zh'],
+  // Das grüne Rabattschild liegt auf jeder Fläche, auf der Preise stehen.
+  ...[[], ['--f'], ['--pe'], ['--pe', '--pille'], ['--ak'], ['--f', '--ak']].map(unter => ['--mt', ...unter, '--m']),
   ['--aufak', '--ak'], ['--rot', '--rot-grund'], ['--bern', '--bern-grund'], ['--t', '--deck'], ['--l', '--deck'], ['--rot', '--deck'], ['--t', '--feld'], ['--l', '--feld'],
   ...KACHELN.flatMap(k => [['--navt', k, '--nav'], ['--navl', k, '--nav']]), ['--navt', '--nav'], ['--navl', '--nav'],
 ];

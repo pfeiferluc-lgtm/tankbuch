@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ICON } from '../docs/js/ansicht/symbole.js';
 import { balken, kurve } from '../docs/js/ansicht/domkurve.js';
-import { kachel, nurVorlesen, preisZahl, schild, symbol, symbolknopf } from '../docs/js/ansicht/domteile.js';
+import { doppelpreis, kachel, nurVorlesen, preisZahl, schild, symbol, symbolknopf } from '../docs/js/ansicht/domteile.js';
 
 test('preisZahl: dritte Stelle hochgestellt, vorgelesen wird der ganze Preis', () => {
   const e = preisZahl(1.559), [sicht, gelesen] = e.children;
@@ -76,4 +76,11 @@ test('balken: je Wert einer, der gewählte ist hervorgehoben, ohne Werte nichts'
   assert.doesNotMatch(t, /NaN|height="-/);
   assert.equal(balken([], 0), null);
   assert.doesNotMatch(svg(balken([0, 0], 1)), /NaN/);
+});
+
+test('doppelpreis: groß der Preis an der Säule, daneben klein der mit Rabatt, ohne Rabatt nur der Preis', () => {
+  const e = doppelpreis(1.659, 1.649), [gross, klein] = e.children;
+  assert.equal(e.className, 'doppelpreis'); assert.equal(gross.className, 'preis'); assert.equal(klein.className, 'rabattpreis');
+  assert.match(gross.text(), /1,659/); assert.equal(klein.text().replace(/\s+/g, ' ').trim(), 'mit Rabatt 1,64 9 1,649');
+  for (const zahlt of [1.659, null, undefined]) assert.equal(doppelpreis(1.659, zahlt).className, 'preis');
 });

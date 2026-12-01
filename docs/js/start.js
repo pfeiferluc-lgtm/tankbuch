@@ -20,6 +20,7 @@ import { statusKopf } from './kopf.js';
 import { erzeugeMitteilungen } from './mitteilungen.js';
 import { erzeugePreise } from './preise.js';
 import { erzeugePreislauf } from './preislauf.js';
+import { erzeugeStreckendienst } from './strecke.js';
 import { entpacke } from './tankstellen.js';
 import { dauerhaft, erzeugeSpeicher, idbAblage } from './speicher.js';
 
@@ -44,6 +45,7 @@ const app = {
   merke, dropbox, speicher, offen: new Set(), status: null, beschaeftigt: 0, ansichten: {}, mitteilungen, preise,
   zustand: { eintraege: [], fahrdaten: { format: FORMAT_FAHRDATEN, staende: [], zeitraeume: [] }, stichtag: STICHTAG },
   eingerichtet: () => Boolean(APP_KEY),
+  strecken: erzeugeStreckendienst({ fetch: (...a) => fetch(...a) }),
   einstellungen: () => oeffneEinstellungen(app),
   preislauf: erzeugePreislauf({ preise, dropbox, speicher, eingerichtet: () => Boolean(APP_KEY) }),
   zeigeStand: () => trageStandEin(app),
@@ -138,8 +140,10 @@ function folgeAdresse() {
 }
 function oeffnePreise() {
   document.querySelectorAll('dialog').forEach(d => d.close());
+  app.ansichten.preise.zeigeFavoriten();
   waehle('preise');
 }
+app.oeffnePreise = oeffnePreise;
 function oeffneMonatsstand() {
   document.querySelectorAll('dialog').forEach(d => d.close());
   waehle('start');
@@ -151,7 +155,7 @@ function oeffneMonatsstand() {
 function dienst() {
   if (!('serviceWorker' in navigator)) return;
   const hatteSchon = Boolean(navigator.serviceWorker.controller);
-  const ruhig = () => document.visibilityState === 'hidden' && !app.beschaeftigt && !document.querySelector('dialog') && ![...document.querySelectorAll('.monatsfrage input[name=km]')].some(e => e.value);
+  const ruhig = () => document.visibilityState === 'hidden' && !app.beschaeftigt && !document.querySelector('dialog') && !app.ansichten.preise.belegt() && ![...document.querySelectorAll('.monatsfrage input[name=km]')].some(e => e.value);
   navigator.serviceWorker.addEventListener('message', e => { if (e.data === 'monatsstand') oeffneMonatsstand(); if (e.data === 'preise') oeffnePreise(); });
   const registrierung = () => navigator.serviceWorker.getRegistration().catch(() => null);
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (hatteSchon && ruhig()) location.reload(); });

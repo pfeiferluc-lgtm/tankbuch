@@ -129,10 +129,17 @@ test('nach einem Fehler bleibt der letzte Stand sichtbar', async () => {
     assert.equal(w.p.stand().preise.a.e10, 1.7);
   }
 });
-test('höchstens drei Tankstellen, keine doppelt, Reihenfolge bleibt', () => {
+test('zehn Tankstellen, alle in einer Anfrage, die elfte nicht', async () => {
+  const w = bereit(), ids = [...'abcdefghij'];
+  for (const id of ids) w.p.waehle(F(id));
+  assert.throws(() => w.p.waehle(F('k')), e => e instanceof PreisFehler && e.message === 'Es sind schon zehn Tankstellen ausgewählt. Bitte zuerst eine entfernen.');
+  assert.deepEqual(w.p.einstellungen().tankstellen.map(x => x.id), ids);
+  await w.p.aktualisiere();
+  assert.equal(w.rufe.length, 1); assert.equal(new URL(w.rufe[0]).searchParams.get('ids'), ids.join(','));
+});
+test('keine Tankstelle doppelt, Reihenfolge bleibt', () => {
   const w = dienst();
   for (const id of ['a', 'b', 'a', 'c']) w.p.waehle(F(id, { e5: 1.5, offen: true }));
-  assert.throws(() => w.p.waehle(F('d')), /drei/);
   assert.deepEqual(w.p.einstellungen().tankstellen.map(x => x.id), ['a', 'b', 'c']);
   assert.equal('e5' in w.p.einstellungen().tankstellen[0], false);
   w.p.entferne('b');

@@ -82,7 +82,7 @@ test('Preise: keine Klassennamen, die eine andere Ansicht schon gestaltet', asyn
   const { readFileSync, readdirSync } = await import('node:fs'), ort = new URL('../docs/js/ansicht/', import.meta.url);
   const klassen = f => new Set([...readFileSync(new URL(f, ort), 'utf8').matchAll(/class: ['`]([^'`$]*)/g)].flatMap(m => m[1].trim().split(/\s+/)));
   const gemeinsam = new Set(['ansicht', 'hilfe', 'achtung', 'neben', 'haupt', 'knopf', 'feld', 'schritte', '']);
-  const andere = new Set(readdirSync(ort).filter(f => !/^preis|^dom/.test(f)).flatMap(f => [...klassen(f)]));
+  const andere = new Set(readdirSync(ort).filter(f => !/^preis|^dom|^strecke/.test(f)).flatMap(f => [...klassen(f)]));
   assert.deepEqual([...klassen('preise.js')].filter(k => andere.has(k) && !gemeinsam.has(k)), []);
 });
 test('Preise: die Quelle steht immer dabei', async () => {
@@ -284,10 +284,10 @@ test('Sortenwechsel: die Stimmung folgt der gezeigten Sorte, nach dem Verlassen 
   const n = ruf.length; a.verlassen();
   assert.equal(ruf.length, n, 'nichts zu tun, nichts zu rufen');
 });
-test('Kopf: Karte und „In meiner Nähe“ sind Symbolknöpfe mit vorlesbarem Text', async () => {
+test('Kopf: Karte, „In meiner Nähe“ und Strecke sind Symbolknöpfe mit vorlesbarem Text', async () => {
   const { a } = baue({ antwort: PREISE3 });
   a.aktualisiere(); await warte();
-  assert.deepEqual(a.kopf.map(glatt), ['Karte', 'In meiner Nähe']);
+  assert.deepEqual(a.kopf.map(glatt), ['Karte', 'In meiner Nähe', 'Strecke']);
   assert.ok(a.kopf.every(e => e.tagName === 'button' && e.className === 'symbolknopf'));
   assert.ok(a.kopf.every(e => e.alle(x => x.className === 'nur-vorlesen').length === 1 && e.alle(x => x.className === 'symbol').length === 1));
   const [karte] = a.kopf;
@@ -656,3 +656,67 @@ test('Umgebung: „Hier suchen“ behält die angetippte Tankstelle', async () =
   assert.match(text(a.el.alle(e => e.className === 'kartenwahl')[0]), /Station 1/);
 });
 after(() => { setTimeout(() => process.exit(process.exitCode ?? 0), 200).unref(); });
+test('Preise: gleichnamige Orte stehen einzeln in der Ortssuche, gefragt wird um den gewählten', async () => {
+  const orte = [{ name: 'Station', ort: 'Friedberg', lat: 48.35, lon: 10.98 }, { name: 'Station', ort: 'Augsburg', lat: 48.37, lon: 10.9 }, { name: 'Station', ort: 'Friedberg', lat: 50.33, lon: 8.75 }, { name: 'Station', ort: 'Frankfurt am Main', lat: 50.11, lon: 8.68 }];
+  const { a, anfragen } = baue({ stationen: [], orte });
+  a.aktualisiere(); await warte();
+  const feld = a.el.alle(e => e.name === 'ort')[0]; feld.value = 'friedb'; await feld.feuere('input');
+  assert.deepEqual(knoepfe(a).map(e => text(e).trim()).filter(t => t.startsWith('Friedberg')), ['Friedberg (bei Augsburg)', 'Friedberg (bei Frankfurt am Main)']);
+  await druecke(a, 'Friedberg (bei Frankfurt am Main)'); await warte();
+  assert.match(anfragen.adressen.at(-1), /lat=50\.330&lng=8\.750/);
+});
+
+const tafelZeilen = a => a.el.alle(e => e.className === 'tafel-zeile').map(glatt);
+test('Rabatt: die Tafel zeigt groß den Preis an der Säule und klein den mit Rabatt, der Vergleich rechnet ihn mit', async () => {
+  const { a, preise } = baue({ antwort: PREISE3 });
+  preise.aendere(ST(1).id, { rabatt: 3 }); preise.aendere(ST(3).id, { rabatt: 5 });
+  a.aktualisiere(); await warte();
+  const [eins, zwei, drei] = tafelZeilen(a);
+  assert.match(eins, /am günstigsten .*1,699 mit Rabatt .*1,669$/);
+  assert.match(zwei, /\+0,40 € bei 40 l/); assert.doesNotMatch(zwei, /Rabatt/);
+  assert.match(drei, /geschlossen/); assert.doesNotMatch(drei, /Rabatt/);
+});
+test('Rabatt: halbe Cent zählen, gleichauf sind beide am günstigsten, ohne Rabatt steht nichts da', async () => {
+  const { a, preise } = baue({ antwort: PREISE3 });
+  preise.aendere(ST(1).id, { rabatt: 1.5 });
+  a.aktualisiere(); await warte();
+  assert.match(tafelZeilen(a)[0], /\+0,20 € bei 40 l .*mit Rabatt .*1,684$/);
+  preise.aendere(ST(1).id, { rabatt: 2 }); a.aktualisiere();
+  assert.deepEqual(tafelZeilen(a).map(z => /am günstigsten/.test(z)), [true, true, false]);
+  preise.aendere(ST(1).id, { rabatt: null }); a.aktualisiere();
+  assert.doesNotMatch(tafelZeilen(a).join(), /Rabatt/);
+});
+test('Rabatt: im Umkreis gilt er nur für die gewählte Tankstelle und ordnet die Liste', async () => {
+  const { a, preise } = baue({ stationen: [1], antwort: PREISE3, orte: [{ name: 'Nah', ort: 'Musterstadt', lat: 50.12, lon: 7.8 }], umkreis: [{ ...ROH(4), e10: 1.68 }, { ...ROH(5), e10: 1.6 }, { ...ROH(6), id: ST(1).id, name: 'Station 1', e10: 1.7 }] });
+  preise.aendere(ST(1).id, { rabatt: 4 });
+  a.aktualisiere(); await warte();
+  versatz = 61000; const feld = a.el.alle(e => e.name === 'ort')[0]; feld.value = 'must'; await feld.feuere('input'); await druecke(a, 'Musterstadt'); await warte();
+  const l = a.el.alle(e => e.className === 'umkreis')[0].children.map(glatt);
+  assert.deepEqual(l.map(z => z.match(/Station (\d)/)[1]), ['5', '1', '4']);
+  assert.match(l[1], /1,700 mit Rabatt .*1,660/); assert.doesNotMatch(l[0] + l[2], /Rabatt/);
+});
+test('Rabatt: auf der Karte steht der Abzug am Schild, hervorgehoben ist die mit Rabatt günstigste', async () => {
+  const { a, preise } = baue({ antwort: PREISE3 });
+  preise.aendere(ST(1).id, { rabatt: 3 }); preise.aendere(ST(2).id, { rabatt: 0.5 }); preise.aendere(ST(3).id, { rabatt: 3 });
+  a.aktualisiere(); await warte();
+  await druecke(a, 'Karte'); await warte();
+  const stift = n => a.el.alle(e => /^stift/.test(e.className ?? '')).find(x => new RegExp(`Station ${n}`).test(x.attrs['aria-label'])), marke = n => stift(n).alle(e => e.className === 'abzug').map(text);
+  assert.deepEqual([1, 2, 3].map(n => /guenstig/.test(stift(n).className)), [true, false, false]);
+  assert.match(stift(1).attrs['aria-label'], /1,699 €, mit Rabatt 1,669 €, am günstigsten/);
+  assert.deepEqual([1, 2, 3].map(marke), [['−3 ct'], ['−0,5 ct'], []]);
+  assert.ok(stift(1).alle(e => e.className === 'abzug')[0].attrs['aria-hidden']);
+  await stift(1).feuere('click');
+  assert.match(glatt(a.el.alle(e => e.className === 'kartenwahl')[0]), /1,699 mit Rabatt .*1,669/);
+});
+test('Rabatt: bei „Beste Tankstelle“ steht, dass er schon abgezogen ist', async () => {
+  const { a, preise } = baue({ antwort: PREISE3 });
+  preise.aendere(ST(1).id, { rabatt: 3 });
+  a.aktualisiere(); await warte();
+  const alt = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', { value: { geolocation: { getCurrentPosition: ja => ja({ coords: { latitude: 50.1, longitude: 7.8, accuracy: 10 } }) } }, configurable: true });
+  await druecke(a, 'Berechnen'); await warte();
+  if (alt) Object.defineProperty(globalThis, 'navigator', alt);
+  const l = a.el.alle(e => e.className === 'beste')[0].children.map(glatt);
+  assert.match(l.find(z => /Station 1/.test(z)), /Rabatt schon abgezogen/);
+  assert.doesNotMatch(l.find(z => /Shell Station 2/.test(z)), /Rabatt/);
+});

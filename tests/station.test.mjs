@@ -380,15 +380,15 @@ test('Stern: wählt, entfernt und stellt Alarm und Rabatt beim Versehen wieder h
   assert.equal(zu, 1);
   assert.ok(w.ruf.includes('zeichne'));
 });
-test('Stern: beim vierten eine Meldung, sonst nichts', async tt => {
+test('Stern: beim elften eine Meldung, sonst nichts', async tt => {
   start(tt);
-  const w = bau({ favoriten: [ST(2), ST(3), ST(4)], vorher: gemerkt });
+  const w = bau({ favoriten: Array.from({ length: 10 }, (_, i) => ({ ...ST(2), id: `fav-${i}` })), vorher: gemerkt });
   await w.oeffne(ST(1, { ...OFFEN, zeit: nun }));
   const stern = w.d.alle(e => e.attrs['aria-pressed'] !== undefined && /Favorit/.test(e.attrs['aria-label'] ?? ''))[0];
   await stern.feuere('click');
-  assert.match(meldung.textContent, /schon drei Tankstellen/);
+  assert.match(meldung.textContent, /schon zehn Tankstellen/);
   assert.equal(stern.attrs['aria-pressed'], 'false');
-  assert.equal(w.preise.einstellungen().tankstellen.length, 3);
+  assert.equal(w.preise.einstellungen().tankstellen.length, 10);
   await w.schliesse(w.d);
 });
 
@@ -464,5 +464,29 @@ test('Ohne Schlüssel gilt eine eigene Angabe auch, wenn später über Tankerkö
   w.preise.setzeSchluessel('12345678-1234-4234-8234-123456789012');
   await w.oeffne(ST(1, { ...OFFEN, zeit: nun, lat: 50.1008 }));
   assert.match(w.text(), /kein Bargeld/);
+  await w.schliesse(w.d);
+});
+
+// ------------------------------ Rabattkarte
+test('Rabatt: je Sorte klein der Preis mit Rabatt, dazu ein Satz, und beides sofort nach dem Eintragen', async tt => {
+  start(tt);
+  const w = bau({ favoriten: [ST(1)], vorher: merkeDetail(1, 0, { ...OFFEN, diesel: null }) }), sorten = () => w.teil('drei-sorten').children.map(t), satz = /Groß steht der Preis an der Säule, grün der mit deinem Rabatt von (\S+) Cent je Liter\./;
+  await w.oeffne(ST(1, { ...OFFEN, zeit: nun, diesel: null }));
+  assert.doesNotMatch(w.text(), satz); assert.doesNotMatch(sorten().join(), /Rabatt/);
+  const feld = w.d.alle(e => e.name === 'rabatt')[0];
+  feld.value = '1,5'; await feld.feuere('change');
+  assert.match(sorten()[0], /1,759 mit Rabatt .*1,744$/); assert.match(sorten()[1], /1,699 mit Rabatt .*1,684$/); assert.match(sorten()[2], /Diesel –$/);
+  assert.equal(w.text().match(satz)[1], '1,5');
+  feld.value = '1'; await feld.feuere('change'); assert.equal(w.text().match(satz)[1], '1');
+  const stern = w.d.alle(e => e.attrs['aria-label'] === 'Favorit')[0];
+  await stern.feuere('click'); assert.doesNotMatch(sorten().join(), /Rabatt/); assert.doesNotMatch(w.text(), satz);
+  await stern.feuere('click'); assert.match(sorten()[0], /mit Rabatt/);
+  await w.schliesse(w.d);
+});
+test('Rabatt: die Erklärung sagt, wo er zählt und wo nicht', async tt => {
+  start(tt);
+  const w = bau({ favoriten: [ST(1)], vorher: merkeDetail(1) });
+  await w.oeffne(ST(1, { ...OFFEN, zeit: nun }));
+  assert.match(w.text(), /Beim Vergleichen zählt der Preis mit Rabatt\. Preisalarm, Preisverlauf und Widget nehmen den Preis an der Säule\./);
   await w.schliesse(w.d);
 });

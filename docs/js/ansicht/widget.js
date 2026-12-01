@@ -2,7 +2,7 @@
 import { kurzname, link, packe } from '../kern/widget.js';
 import { h, melde } from './dom.js';
 
-const ADRESSE = 'widget/tankbuch.js', ANFANG = '// Variables used by Scriptable.', LADEN = 'https://apps.apple.com/de/app/scriptable/id1405459188', LAENGE = 20;
+const ADRESSE = 'widget/tankbuch.js', ANFANG = '// Variables used by Scriptable.', LADEN = 'https://apps.apple.com/de/app/scriptable/id1405459188', LAENGE = 20, ZEILEN = 3;
 
 export function abschnittWidget(app, { hole = u => fetch(u), kopiere = t => navigator.clipboard.writeText(t) } = {}) {
   const wahl = () => app.preise.einstellungen();
@@ -44,11 +44,11 @@ export function abschnittWidget(app, { hole = u => fetch(u), kopiere = t => navi
   }
   function zeige() {
     const { tankstellen } = wahl();
-    namen.replaceChildren(...(tankstellen.length ? [h('p', {}, 'Namen im Widget, am besten höchstens zehn Zeichen'), ...tankstellen.map(feldFuer)]
-      : [h('p', {}, 'Für „Favoriten“ wähle zuerst unter „Preise“ bis zu drei Tankstellen aus. „Nähe“ geht auch ohne.')]));
+    namen.replaceChildren(...(tankstellen.length ? [h('p', {}, 'Namen im Widget, am besten höchstens zehn Zeichen'), ...tankstellen.slice(0, ZEILEN).map(feldFuer), tankstellen.length > ZEILEN ? h('p', { class: 'hilfe' }, 'Das Widget zeigt die drei, die du zuerst ausgewählt hast.') : '']
+      : [h('p', {}, 'Für „Favoriten“ wähle zuerst unter „Preise“ Tankstellen aus. „Nähe“ geht auch ohne.')]));
     pruefe();
   }
   lade();
   zeige();
-  return { zeige, el: h('section', {}, h('h3', {}, 'Widget und CarPlay'), h('p', {}, 'Zeigt deine Tankstellen oder die drei nächsten mit Preis, auf dem Home-Bildschirm und ab iOS 26 im Auto.'), einrichten, namen, hinweis, geben, h('p', { class: 'hilfe' }, 'Übergeben werden Spritart und Tankstellen, nicht der Schlüssel.')) };
+  return { zeige, el: h('section', {}, h('h3', {}, 'Widget und CarPlay'), h('p', {}, 'Zeigt drei deiner Tankstellen oder die drei nächsten mit Preis, auf dem Home-Bildschirm und ab iOS 26 im Auto.'), einrichten, namen, hinweis, geben, h('p', { class: 'hilfe' }, 'Übergeben werden Spritart und Tankstellen, nicht der Schlüssel.')) };
 }
