@@ -18,7 +18,7 @@ import { erzeugeStrecke } from './strecke.js';
 
 const UMKREIS = 10, WEITESTENS = 25, ANNAHME_VERBRAUCH = 7;
 // Um die nächste Tankstelle wird immer gleich weit gesucht: Ein Umkreis nach Abstand verriete, wie weit das Gerät von ihr weg ist.
-const KREIS = 15, ERSTE = 10, KARTE_NAH = 10, ORTUNG = 20000, FRISCH = 10 * 60000;
+const KREIS = 15, ERSTE = 10, KARTE_NAH = 10, ORTUNG = 20000, FRISCH = 10 * 60000, NEU_NACH = 5 * 60000;
 const KEIN_VERZEICHNIS = 'Das Verzeichnis der Tankstellen fehlt. Bitte mit Internet neu öffnen.';
 const route = s => `https://maps.apple.com/?daddr=${s.lat},${s.lon}&dirflg=d`;
 const euro = x => `${fmt(x, 2)} €`;
@@ -27,8 +27,8 @@ export function ansichtPreise(app) {
   const p = app.preise, lauf = app.preislauf ??= erzeugePreislauf({ preise: p, dropbox: app.dropbox, speicher: app.speicher, eingerichtet: app.eingerichtet }), el = h('section', { id: 'preise', class: 'ansicht', hidden: true });
   let umkreis = null, ordnung = 'preis', markeNur = '', beste = null;
   let schau = null, bevorzugt = p.einstellungen().sorte, art = 'liste', gewaehlt = null, ziel = 'alle', entwurf = null;
-  // Der Standort steht nur hier im Arbeitsspeicher und nur, solange die Ansicht offen ist. „gang“ verwirft Antworten, die zu spät kommen.
-  let pos = null, gang = 0, naehe = '', ganz = false;
+  // Der Standort steht nur hier im Arbeitsspeicher und nur, solange Start oder Preise offen sind. „gang“ verwirft Antworten, die zu spät kommen.
+  let pos = null, gang = 0, naehe = '', vonSelbst = false, ganz = false;
 
   // Die Knöpfe oben zeigen nur vorübergehend eine andere Sorte, gespeichert ist die bevorzugte aus den Einstellungen.
   const sorte = () => schau ?? p.einstellungen().sorte;
@@ -95,7 +95,7 @@ export function ansichtPreise(app) {
   async function hole(o, km, ab = o, bis = Infinity) {
     const q = quelle(), zeit = Date.now();
     const liste = q === 'preise' ? umgebung(await p.umkreis(o, km), ab, bis) : umgebung(await app.tankstellen(), ab, Math.min(km, bis)).map(ausVerzeichnis);
-    return { quelle: q, liste: liste.map(s => ({ ...s, zeit })) };
+    return { quelle: q, zeit, liste: liste.map(s => ({ ...s, zeit })) };
   }
   const uebernimm = neu => { umkreis = neu; markeNur = ''; ganz = false; };
   const meinPunkt = () => (pos && Date.now() - pos.zeit < FRISCH ? pos : null);
@@ -106,15 +106,16 @@ export function ansichtPreise(app) {
     return true;
   }
   // Gesucht wird um die nächste Tankstelle aus dem Verzeichnis. Was davon in der Nähe liegt, rechnet das Gerät selbst aus.
-  async function inDerNaehe(schon = null) {
-    const meins = ++gang, sage = t => { naehe = t; nachher(); };
+  async function inDerNaehe(schon = null, selbst = false) {
+    const meins = ++gang, sage = t => { naehe = t; nachher(); }, melden = t => { if (!el.hidden) melde(t); };
+    vonSelbst = selbst;
     if (!schon) { naehe = 'Dein Standort wird bestimmt.'; zeichne(); }
     const hier = schon ?? await frageStandort(undefined, ORTUNG);
     if (meins !== gang) return;
-    if (!hier) { melde('Der Standort ist nicht verfügbar oder zu ungenau. Prüfe die Ortungsdienste für Safari-Websites.'); sage(''); return; }
+    if (!hier) { melden('Der Standort ist nicht verfügbar oder zu ungenau. Prüfe die Ortungsdienste für Safari-Websites.'); sage(''); return; }
     const liste = await app.tankstellen(), o = suchpunkt(liste, hier);
     if (meins !== gang) return;
-    if (!o) { melde(liste.length ? 'In deiner Nähe ist keine Tankstelle bekannt.' : KEIN_VERZEICHNIS); sage(''); return; }
+    if (!o) { melden(liste.length ? 'In deiner Nähe ist keine Tankstelle bekannt.' : KEIN_VERZEICHNIS); sage(''); return; }
     try {
       const neu = await hole(o, KREIS, hier, UMKREIS);
       if (meins !== gang) return;
@@ -124,17 +125,18 @@ export function ansichtPreise(app) {
       if (meins !== gang) return;
       if (e instanceof Geduld) {
         const zeit = Date.now();
-        setTimeout(() => { if (meins === gang) inDerNaehe({ zeit, ...hier }); }, e.sekunden * 1000 + 300);
+        setTimeout(() => { if (meins === gang) inDerNaehe({ zeit, ...hier }, selbst); }, e.sekunden * 1000 + 300);
         sage('Der Preisdienst erlaubt eine Anfrage je Minute. Deine Umgebung kommt gleich von selbst.');
-      } else { melde(e.message); sage(''); }
+      } else { melden(e.message); sage(''); }
       return;
     }
     sage('');
-    if (!umkreis.liste.length) melde(`Im Umkreis von ${UMKREIS} km ist keine Tankstelle gemeldet.`);
-    else if (art === 'liste') el.querySelector('#umkreis')?.scrollIntoView({ block: 'nearest' });
+    if (!umkreis.liste.length) melden(`Im Umkreis von ${UMKREIS} km ist keine Tankstelle gemeldet.`);
+    else if (art === 'liste' && !selbst) el.querySelector('#umkreis')?.scrollIntoView({ block: 'nearest' });
   }
   // Solange nichts gewählt ist, steht der Knopf aus dem Kopf auch ausgeschrieben da.
-  const naehesuche = (gross = false) => [gross ? h('button', { type: 'button', class: 'neben', onclick: () => inDerNaehe() }, 'In meiner Nähe') : '', naehe ? h('p', { class: 'hilfe', role: 'status' }, naehe) : ''];
+  const wartezeile = () => h('p', { class: 'hilfe', role: 'status' }, naehe);
+  const naehesuche = (gross = false) => [gross ? h('button', { type: 'button', class: 'neben', onclick: () => inDerNaehe() }, 'In meiner Nähe') : '', naehe && !vonSelbst ? wartezeile() : ''];
   function ortssuche() {
     return ortsfeld(() => app.tankstellen(), { name: 'ort', placeholder: 'Ort', 'aria-label': 'Ort suchen', value: umkreis?.ort ?? '' }, async o => {
       if (await sucheUm(o, UMKREIS)) { ziel = 'umkreis'; gewaehlt = null; zeichne(); }
@@ -179,7 +181,7 @@ export function ansichtPreise(app) {
   const routeLink = s => h('a', { class: 'klein', target: '_blank', rel: 'noopener', href: route(s) }, 'Route');
   function umkreisListe() {
     const { tankstellen } = p.einstellungen(), mit = p.schluessel();
-    const teile = [h('h2', {}, 'Tankstellen im Umkreis'), ...ortssuche(), umkreis?.nah ? h('p', { class: 'hilfe' }, `Tankstellen bis ${UMKREIS} km um deinen Standort${mit ? '' : ', aus dem Verzeichnis und ohne Preise'}.`) : ''];
+    const teile = [h('h2', {}, 'Tankstellen im Umkreis'), ...ortssuche(), umkreis?.nah ? h('p', { class: 'hilfe' }, `Tankstellen bis ${UMKREIS} km um deinen Standort${mit ? '' : ', aus dem Verzeichnis und ohne Preise'}.`) : '', naehe && vonSelbst ? wartezeile() : ''];
     if (umkreis) {
       const marken = [...new Set(umkreis.liste.map(s => markeVon(s.marke, s.name).text))].sort();
       const wahl = h('select', { 'aria-label': 'Marke', onchange: e => { markeNur = e.target.value; zeichne(); } }, h('option', { value: '' }, 'alle Marken'), marken.map(m => h('option', { value: m, selected: m === markeNur }, m)));
@@ -224,7 +226,7 @@ export function ansichtPreise(app) {
     f();
     if (fokus) knoepfe.get(fokus).focus({ preventScroll: true });
   }
-  const zeichne = () => behalteFokus(baue);
+  const zeichne = () => { if (!el.hidden) behalteFokus(baue); };
   function baue() {
     const { tankstellen, sorte: lieb } = p.einstellungen(), stand = p.stand();
     if (lieb !== bevorzugt) { bevorzugt = lieb; schau = null; }
@@ -253,8 +255,8 @@ export function ansichtPreise(app) {
       zeigeKarte();
       return;
     }
-    const oben = tankstellen.length ? [...rat(), tafel(), standZeile, besteTankstelle()] : [h('p', { class: 'hilfe' }, 'Tippe auf „In meiner Nähe“ oder suche unten einen Ort. Dann wähle bis zu zehn Tankstellen für die Anzeige.')];
-    el.replaceChildren(sorten, ...naehesuche(!tankstellen.length), ...oben, umkreisListe(), nachweis);
+    const oben = tankstellen.length ? [...rat(), tafel(), standZeile] : [h('p', { class: 'hilfe' }, 'Tippe auf „In meiner Nähe“ oder suche unten einen Ort. Dann wähle bis zu zehn Tankstellen für die Anzeige.')];
+    el.replaceChildren(sorten, ...naehesuche(!tankstellen.length), ...oben, umkreisListe(), tankstellen.length ? besteTankstelle() : '', nachweis);
   }
   const stimme = () => app.zeigeLage?.(lauf.lage(sorte()), sorte());
   // Im Hintergrund nie neu zeichnen, während jemand tippt oder auswählt.
@@ -272,8 +274,14 @@ export function ansichtPreise(app) {
     el, kopf: [schalter, nah, unterwegs], sorte, belegt: strecke.belegt,
     // Wer von außen zu den Preisen kommt, will seine Tankstellen sehen.
     zeigeFavoriten() { if (art === 'strecke') { art = 'liste'; zeichne(); } },
-    verlassen() {
-      pos = null; naehe = ''; gang++;
+    // Beim Öffnen kommt die Umgebung von selbst. Was keine fünf Minuten alt ist, bleibt stehen.
+    vonSelbst() {
+      if (art === 'strecke' || naehe || (umkreis && Date.now() - umkreis.zeit < NEU_NACH)) return;
+      lauf.erst(inDerNaehe(null, true));
+    },
+    // Auf Start läuft die Suche weiter, dort stehen dieselben Preise.
+    verlassen(nach) {
+      if (nach !== 'start') { pos = null; naehe = ''; gang++; }
       if (schau) { schau = null; stimme(); }
     },
     aktualisiere() {

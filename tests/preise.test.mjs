@@ -109,6 +109,23 @@ test('Abruf der gewählten Tankstellen, Stand bleibt nach Neustart', async () =>
   assert.deepEqual([w.p.stand().zeit, w.p.stand().preise.a.e10], [1e12, 1.7]);
   assert.equal(erzeugePreise({ merke: w.merke, fetch: null }).stand().preise.a.e10, 1.7);
 });
+test('Umkreis: sind alle gewählten Tankstellen dabei, gelten ihre Preise von hier und es folgt keine zweite Anfrage', async () => {
+  const w = bereit({ antwort: UMKREIS });
+  w.p.waehle(F('b'));
+  w.uhr += 5;
+  await w.p.umkreis({ lat: 50, lon: 8 }, 15);
+  assert.deepEqual(w.p.stand(), { zeit: 1e12 + 5, ids: ['a', 'b'], preise: { a: { offen: true, e5: 1.8, e10: 1.749, diesel: 1.6 }, b: { offen: false, e5: null, e10: null, diesel: null } } }, 'geschlossen heißt ohne Preis, wie bei der Abfrage der Auswahl');
+});
+test('Umkreis: fehlt eine gewählte Tankstelle oder ist keine gewählt, bleibt der Stand', async () => {
+  const w = bereit({ antwort: UMKREIS });
+  w.p.waehle(F('weit weg'));
+  await w.p.umkreis({ lat: 50, lon: 8 }, 15);
+  assert.equal(w.p.stand(), null);
+  const x = bereit({ antwort: UMKREIS });
+  x.p.entferne('a');
+  await x.p.umkreis({ lat: 50, lon: 8 }, 15);
+  assert.equal(x.p.stand(), null);
+});
 test('höchstens eine Anfrage je Minute', async () => {
   const w = bereit();
   await w.p.aktualisiere();

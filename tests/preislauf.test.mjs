@@ -90,6 +90,36 @@ test('zweimal in einer Minute ist eine Anfrage, auch gleichzeitig', async () => 
   assert.equal(await lauf.aktualisiere(), true);
   assert.equal(anfragen.length, 2);
 });
+test('eine Umgebungssuche geht vor: Bringt sie die Preise mit, folgt keine zweite Anfrage', async () => {
+  const { lauf, preise, anfragen } = aufbau();
+  let fertig, n = 0;
+  lauf.beobachte(() => { n++; });
+  const suche = lauf.erst(new Promise(r => { fertig = r; })), warten = lauf.aktualisiere();
+  await null;
+  assert.equal(anfragen.length, 0);
+  preise.umkreis({ lat: 50, lon: 8 }, 15).catch(() => {});
+  fertig(); await suche;
+  assert.equal(await warten, false);
+  assert.equal(anfragen.length, 1);
+  assert.ok(n >= 1, 'Start und Preise erfahren davon');
+});
+test('kommt bei der Umgebungssuche nichts heraus, folgt die Abfrage der Auswahl', async () => {
+  const { lauf, anfragen } = aufbau();
+  let fertig;
+  lauf.erst(new Promise(r => { fertig = r; }));
+  const warten = lauf.aktualisiere();
+  fertig();
+  assert.equal(await warten, true);
+  assert.equal(anfragen.length, 1);
+});
+test('scheitert die Umgebungssuche unerwartet, kommen die Preise trotzdem', async t => {
+  t.mock.method(console, 'error', () => {});
+  const { lauf, anfragen } = aufbau();
+  const suche = lauf.erst(Promise.reject(new Error('kaputt'))), warten = lauf.aktualisiere();
+  await suche;
+  assert.equal(await warten, true);
+  assert.equal(anfragen.length, 1);
+});
 test('ohne Schlüssel geht nichts hinaus und nichts ist fällig', async () => {
   const { lauf, preise, anfragen } = aufbau();
   preise.setzeSchluessel('');

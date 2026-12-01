@@ -6,7 +6,7 @@ import { FORMAT_PREISE, leseVerlauf } from './kern/preise.js';
 const ALLE = 5 * 60000, TAG = 864e5;
 
 export function erzeugePreislauf({ preise, dropbox, speicher, eingerichtet = () => true, jetzt = () => Date.now() }) {
-  let logos = {}, verlauf = null, fehler = '', laeuft = false, geladen = 0, gelesen = null;
+  let logos = {}, verlauf = null, fehler = '', laeuft = false, geladen = 0, gelesen = null, zuerst = null;
   const hoerer = new Set(), sage = () => { for (const f of [...hoerer]) f(); };
   const merke = async (k, w) => { try { await speicher.setze(k, w); } catch { /* voller Gerätespeicher: gilt bis zum Neuladen */ } };
   const hole = async k => { try { return await speicher.hole(k); } catch { return null; } };
@@ -27,11 +27,19 @@ export function erzeugePreislauf({ preise, dropbox, speicher, eingerichtet = () 
       const s = preise.stand(), { tankstellen } = preise.einstellungen();
       return Boolean(preise.schluessel()) && tankstellen.length > 0 && (jetzt() - (s?.zeit ?? 0) >= ALLE || tankstellen.some(t => !s.ids?.includes(t.id)));
     },
+    // Eine laufende Umgebungssuche geht vor: Ihre Antwort bringt die Preise der gewählten Tankstellen meist gleich mit.
+    async erst(suche) {
+      const diese = zuerst = suche.catch(e => console.error(e));
+      await diese;
+      if (zuerst === diese) zuerst = null;
+      sage();
+    },
     // true: neue Preise sind da.
     async aktualisiere() {
+      const vorher = preise.stand()?.zeit;
+      if (zuerst) await zuerst;
       if (laeuft) return false;
       laeuft = true;
-      const vorher = preise.stand()?.zeit;
       let neu = false;
       try {
         neu = (await preise.aktualisiere())?.zeit !== vorher;

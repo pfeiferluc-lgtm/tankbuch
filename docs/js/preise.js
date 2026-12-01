@@ -64,7 +64,11 @@ export function erzeugePreise({ fetch, merke, jetzt = Date.now }) {
     async umkreis({ lat, lon }, km) {
       if (!schluessel()) throw new PreisFehler('Der Schlüssel für die Preise fehlt noch.');
       if (vorrang || rest() > 0) throw new Geduld(rest() || MINUTE / 1000);
-      return leseUmkreis(await frage(`list.php?lat=${lat.toFixed(3)}&lng=${lon.toFixed(3)}&rad=${Math.min(km, WEITESTENS)}&sort=dist&type=all`));
+      const zeit = jetzt(), liste = leseUmkreis(await frage(`list.php?lat=${lat.toFixed(3)}&lng=${lon.toFixed(3)}&rad=${Math.min(km, WEITESTENS)}&sort=dist&type=all`));
+      // Sind alle gewählten Tankstellen dabei, gelten ihre Preise von hier: Das spart ihre eigene Anfrage.
+      const hier = einstellungen().tankstellen.map(t => liste.find(s => s.id === t.id));
+      if (hier.length && hier.every(Boolean)) merke.setze(K.stand, JSON.stringify({ zeit, ids: hier.map(s => s.id), preise: Object.fromEntries(hier.map(({ id, offen, e5, e10, diesel }) => [id, offen ? { offen, e5, e10, diesel } : { offen, e5: null, e10: null, diesel: null }])) }));
+      return liste;
     },
     // Eine offene Tankstellenseite wartet auf ihre Anfrage: So lange fragt sonst nichts.
     vorrang(an) { vorrang = an; },

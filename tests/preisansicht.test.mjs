@@ -648,6 +648,76 @@ test('Umgebung: nach zehn Minuten ist der Punkt nicht mehr aktuell und verschwin
   const E = Date.now; Date.now = () => E() + 11 * 60000; a.aktualisiere(); await warte(); Date.now = E;
   assert.equal(ich(a).hidden, true); assert.doesNotMatch(text(a.el), /blaue Punkt/);
 });
+const spaeter = (t, minuten) => { const E = Date.now, um = minuten * 60000; Date.now = () => E() + um; versatz = um; t.after(() => { Date.now = E; }); };
+const zaehleOrtung = (p = HIER) => { ortung(p); const g = navigator.geolocation, frage = g.getCurrentPosition, w = { n: 0 }; g.getCurrentPosition = (...x) => { w.n++; frage(...x); }; return w; };
+test('Von selbst: beim Öffnen steht die Umgebung in der Liste, unter den Favoriten und ohne Sprung dorthin', async t => {
+  const w = zaehleOrtung(), { a, anfragen, preise } = baue({ stationen: [1], antwort: PREISE3, orte: VERZ, umkreis: [{ ...ROH(1), lat: 50.14 }, { ...ROH(5), lat: 50.15 }] });
+  let sprung = 0; a.el.querySelector = () => ({ scrollIntoView() { sprung++; } });
+  a.vonSelbst(); a.aktualisiere(); await warte();
+  assert.equal(w.n, 1); assert.equal(anfragen.n, 1, 'die Favoriten kommen aus derselben Antwort');
+  assert.match(anfragen.adressen[0], /list\.php/);
+  assert.equal(reihen(a).length, 2); assert.equal(sprung, 0);
+  assert.ok(preise.stand());
+  const t1 = glatt(a.el);
+  assert.ok(t1.indexOf('Stand ') < t1.indexOf('Tankstellen im Umkreis') && t1.indexOf('Tankstellen im Umkreis') < t1.indexOf('Beste Tankstelle'), t1);
+  // Was frisch ist, bleibt stehen. Nach fünf Minuten kommt es beim Öffnen neu.
+  a.vonSelbst(); await warte(); assert.equal(w.n, 1);
+  spaeter(t, 5); a.vonSelbst(); await warte();
+  assert.equal(w.n, 2); assert.equal(anfragen.n, 2);
+});
+test('Von selbst: eine laufende Suche wird nicht noch einmal gestartet, und ihre Zeile steht im Umkreis', async () => {
+  let gut, n = 0;
+  Object.defineProperty(globalThis.navigator, 'geolocation', { configurable: true, value: { getCurrentPosition(f) { n++; gut = f; } } });
+  const { a } = baue({ schluessel: null, stationen: [], orte: VERZ });
+  a.vonSelbst(); a.vonSelbst(); a.aktualisiere(); await warte();
+  assert.equal(n, 1);
+  assert.match(text(a.el.alle(e => e.attrs.id === 'umkreis')[0]), /wird bestimmt/);
+  assert.equal(a.el.alle(e => e.attrs.role === 'status').length, 1);
+  gut({ coords: { latitude: HIER.lat, longitude: HIER.lon, accuracy: 20 } }); await warte();
+  assert.equal(reihen(a).length, 2); assert.doesNotMatch(text(a.el), /wird bestimmt/);
+});
+test('Von selbst: auf Start läuft die Suche ungesehen und ohne Meldung, beim Wechsel zu Preise ist sie da', async () => {
+  ortung();
+  const { a } = baue({ schluessel: null, stationen: [], orte: VERZ });
+  a.el.hidden = true; const davor = a.el.children;
+  a.vonSelbst(); await warte();
+  assert.equal(a.el.children, davor, 'unsichtbar wird nicht gezeichnet');
+  a.verlassen('start');
+  a.el.hidden = false; a.vonSelbst(); a.aktualisiere(); await warte();
+  assert.equal(reihen(a).length, 2);
+  await druecke(a, 'Karte'); assert.equal(ich(a).hidden, false, 'zwischen Start und Preise bleibt der Standort');
+  a.verlassen('tanken'); a.aktualisiere(); await warte();
+  assert.equal(ich(a).hidden, true, 'sonst wird er verworfen');
+  ortung(null); meldung.textContent = '';
+  const b = baue({ schluessel: null, stationen: [], orte: VERZ }).a;
+  b.el.hidden = true; b.vonSelbst(); await warte();
+  assert.equal(meldung.textContent, '');
+  b.el.hidden = false; b.vonSelbst(); await warte();
+  assert.match(meldung.textContent, /Standort ist nicht verfügbar/);
+});
+test('Von selbst: ohne Standort kommen die Favoriten wie bisher', async () => {
+  ortung(null);
+  const { a, anfragen } = baue({ antwort: PREISE3, orte: VERZ });
+  a.vonSelbst(); a.aktualisiere(); await warte();
+  assert.equal(anfragen.n, 1); assert.match(anfragen.adressen[0], /prices\.php/);
+});
+test('Von selbst: ist die Minute noch nicht um, kommt die Liste danach, auch dann ohne Sprung', async () => {
+  ortung();
+  const { a, anfragen } = baue({ antwort: PREISE3, orte: VERZ, umkreis: [{ ...ROH(5), lat: 50.15 }] });
+  let sprung = 0; a.el.querySelector = () => ({ scrollIntoView() { sprung++; } });
+  a.aktualisiere(); await warte(); const echt = globalThis.setTimeout, wartend = [];
+  globalThis.setTimeout = (f, ms, ...r) => (ms > 20000 ? (wartend.push(f), 0) : echt(f, ms, ...r));
+  try { a.vonSelbst(); await warte(); } finally { globalThis.setTimeout = echt; }
+  assert.match(text(a.el.alle(e => e.attrs.id === 'umkreis')[0]), /kommt gleich von selbst/);
+  versatz = 61000; wartend[0](); await warte();
+  assert.equal(reihen(a).length, 1); assert.equal(sprung, 0); assert.equal(anfragen.n, 2);
+});
+test('Von selbst: neben der Strecke nicht', async () => {
+  const w = zaehleOrtung(), { a } = baue({ antwort: PREISE3, orte: VERZ });
+  a.aktualisiere(); await warte(); await druecke(a, 'Strecke');
+  a.vonSelbst(); await warte();
+  assert.equal(w.n, 0);
+});
 test('Umgebung: „Hier suchen“ behält die angetippte Tankstelle', async () => {
   const { a } = baue({ antwort: PREISE3, orte: VERZ, umkreis: [ROH(4)] });
   a.aktualisiere(); await warte(); await druecke(a, 'Karte'); await warte(); versatz = 61000;

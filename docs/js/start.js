@@ -116,12 +116,15 @@ function faerbeRand() {
   const farbe = getComputedStyle(document.documentElement).getPropertyValue('--oben').trim();
   for (const m of document.querySelectorAll('meta[name=theme-color]')) m.content = farbe;
 }
+// Wo Preise stehen, kommt zuerst die Umgebung. Dafür fragt iOS nach dem Standort.
+const sucheUmgebung = () => { if (['start', 'preise'].includes(document.body.dataset.ansicht)) app.ansichten.preise.vonSelbst(); };
 let davor = 'start';
 function waehle(name) {
   const jetzt = document.body.dataset.ansicht;
   if (name !== jetzt && jetzt !== 'tanken') davor = jetzt;
   document.body.dataset.ansicht = name;
-  for (const [k, a] of Object.entries(app.ansichten)) { a.el.hidden = k !== name; if (a.el.hidden) a.verlassen?.(); }
+  for (const [k, a] of Object.entries(app.ansichten)) { a.el.hidden = k !== name; if (a.el.hidden) a.verlassen?.(name); }
+  sucheUmgebung();
   for (const b of document.querySelectorAll('nav button')) b.setAttribute('aria-current', b.dataset.ansicht === name ? 'page' : 'false');
   app.titel(TITEL[name]);
   $('zurueck').hidden = name !== 'tanken';
@@ -189,6 +192,7 @@ async function start() {
   addEventListener('online', () => app.gleicheAb());
   document.addEventListener('visibilitychange', async () => {
     if (document.visibilityState !== 'visible') return;
+    sucheUmgebung();
     await app.laden();
     app.zeichne();
     app.ansichten[document.body.dataset.ansicht].geoeffnet?.();

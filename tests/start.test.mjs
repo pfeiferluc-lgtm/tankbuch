@@ -6,13 +6,13 @@ import { El, meldung } from './hilfe/dom.mjs';
 process.on('beforeExit', () => process.exit(process.exitCode ?? 0));
 const warte = () => new Promise(r => setTimeout(r, 40));
 const ID = '00000001-0000-4000-8000-000000000000', STATION = { id: ID, name: 'Aral 1', marke: 'ARAL', strasse: 'Weg 1', ort: 'Musterstadt', lat: 50.1, lon: 8 };
-const Echt = Date, nun = new Echt(2027, 9, 5, 17, 30).getTime();
+const Echt = Date; let nun = new Echt(2027, 9, 5, 17, 30).getTime();
 globalThis.Date = class extends Echt { constructor(...a) { if (a.length) super(...a); else super(nun); } static now() { return nun; } };
 const PREISE = JSON.stringify({ zeit: nun - 60000, ids: [ID], preise: { [ID]: { offen: true, e5: 1.759, e10: 1.699, diesel: 1.609 } } });
 const wahl = tankstellen => JSON.stringify({ sorte: 'e10', liter: 40, tankstellen });
 
 let lauf = 0;
-async function starte({ gemerkt = {}, k = {} } = {}) {
+async function starte({ gemerkt = {}, k = {}, fetch = async () => { throw new Error('offline'); } } = {}) {
   const teile = { meldung }, lager = { eintraege: new Map(), k: new Map(Object.entries(k).map(([n, wert]) => [n, { wert }])) }, m = new Map(Object.entries({ 'tankbuch-preise-schluessel': '12345678-1234-4234-8234-123456789012', ...gemerkt })), meldungen = [];
   const anfrage = result => { const r = { result }; queueMicrotask(() => r.onsuccess?.()); return r; };
   const ablage = wo => ({ getAll: () => anfrage([...lager[wo].values()]), get: n => anfrage(lager[wo].get(n)), put: (v, n) => { lager[wo].set(n, v); return anfrage(); } });
@@ -21,7 +21,7 @@ async function starte({ gemerkt = {}, k = {} } = {}) {
   El.prototype.querySelector = () => new El('span');
   Object.defineProperty(meldung, 'textContent', { configurable: true, get: () => '', set: t => meldungen.push(t) });
   Object.assign(document, { documentElement: new El('html'), body: new El('body'), activeElement: null, visibilityState: 'visible', addEventListener() {}, getElementById: n => (teile[n] ??= new El('div')) });
-  Object.assign(globalThis, { matchMedia: () => ({ addEventListener() {} }), getComputedStyle: () => ({ getPropertyValue: () => '' }), addEventListener() {}, location: { hash: '', pathname: '/', search: '' }, setInterval: () => 0, fetch: async () => { throw new Error('offline'); } });
+  Object.assign(globalThis, { matchMedia: () => ({ addEventListener() {} }), getComputedStyle: () => ({ getPropertyValue: () => '' }), addEventListener() {}, location: { hash: '', pathname: '/', search: '' }, setInterval: () => 0, fetch });
   await import(`../docs/js/start.js?lauf=${++lauf}`);
   await warte();
   return { teile, lager, m, meldungen, text: () => teile.inhalt.text().replace(/\s+/g, ' ') };
@@ -74,4 +74,26 @@ test('Start: eine neue Fassung wartet, solange die Strecke etwas enthält, und d
   await zeige('visible');
   hoert.message({ data: 'preise' }); assert.equal(feld(), undefined); assert.match(w.text(), /Aral 1/);
   await zeige('hidden'); assert.deepEqual(gepostet, ['uebernehmen'], 'auch neben der Strecke');
+});
+
+test('Start: beim Öffnen geht die Suche um den Standort vor und bringt die Favoriten mit, beim Tanken gibt es keine', async t => {
+  let ortungen = 0; const gefragt = [], nav = ['start', 'preise', 'tanken', 'verlauf', 'statistik'].map(n => Object.assign(new El('button'), { dataset: { ansicht: n } }));
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { geolocation: { getCurrentPosition(ja) { ortungen++; ja({ coords: { latitude: 50.1, longitude: 8, accuracy: 10 } }); } } } });
+  const alt = document.querySelectorAll; t.after(() => { document.querySelectorAll = alt; });
+  document.querySelectorAll = was => (was === 'nav button' ? nav : []);
+  const antworten = { 'tankstellen.json': { format: 'tankstellen-1', namen: ['Aral'], orte: ['Musterstadt'], liste: [[501000, 80000, 0, 0]] }, 'list.php': { ok: true, stations: [{ id: ID, name: 'Aral 1', brand: 'ARAL', street: 'Weg', houseNumber: '1', place: 'Musterstadt', lat: 50.1, lng: 8, isOpen: true, e5: 1.7, e10: 1.649, diesel: 1.5 }] } };
+  const fetch = async u => { const n = Object.keys(antworten).find(x => String(u).includes(x)); gefragt.push(/(\w+\.\w+)(\?|$)/.exec(String(u))?.[1]); if (!n) throw new Error('offline'); return { ok: true, status: 200, json: async () => antworten[n] }; };
+  const sicht = [], starten = starte({ fetch, gemerkt: { 'tankbuch-preise': wahl([STATION]), 'tankbuch-preise-stand': JSON.stringify({ ...JSON.parse(PREISE), zeit: nun - 36e5 }) } });
+  document.addEventListener = (n, f) => { if (n === 'visibilitychange') sicht.push(f); };
+  const w = await starten, zeige = async n => { await nav.find(b => b.dataset.ansicht === n).feuere('click'); await warte(); }, dienst = () => gefragt.filter(x => /php/.test(x));
+  assert.equal(ortungen, 1); assert.deepEqual(dienst(), ['list.php']); assert.match(w.text(), /1,649/);
+  nun += 6 * 60000;
+  await zeige('verlauf'); await zeige('tanken'); const vorher = ortungen;
+  for (const f of sicht) await f(); await warte();
+  assert.deepEqual(dienst(), ['list.php'], 'nur wo Preise stehen'); assert.equal(ortungen, vorher);
+  await zeige('preise');
+  assert.deepEqual(dienst(), ['list.php', 'list.php']); assert.match(w.text(), /Tankstellen bis 10 km um deinen Standort/);
+  nun += 6 * 60000;
+  for (const f of sicht) await f(); await warte();
+  assert.deepEqual(dienst(), ['list.php', 'list.php', 'list.php'], 'auch beim Zurückkommen in die App, vor den Favoriten');
 });
