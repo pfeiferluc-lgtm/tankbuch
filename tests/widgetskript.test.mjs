@@ -191,6 +191,20 @@ test('Übergabe: erst nach der Bestätigung gespeichert, danach wird der Schlüs
   const nein = await imProgramm({ daten: PAKET, antworten: [null] });
   assert.ok(!nein.dateien.has('/lib/tankbuch-widget/paket.json'));
 });
+test('Übergabe: was im Programm übernommen wurde, zeigt danach das Widget, auch nach einer zweiten Übergabe', async () => {
+  const a = await imProgramm({ daten: PAKET, antworten: ['Übernehmen', { text: KEY }] });
+  assert.match(a.meldungen.at(-1).text, /Diesel, 3 Tankstellen/, 'das Menü bestätigt die Übergabe');
+  const b = await starte(bereit({ bund: a.bund, dateien: a.dateien }));
+  assert.match(zeile(b.widget), /^Diesel Favoriten Shell .* 1,59 9 .* Stand 14:32$/);
+  const c = await imProgramm({ bund: a.bund, dateien: a.dateien, daten: packe({ sorte: 'e10', tankstellen: [ST(1)] }), antworten: ['Übernehmen'] });
+  assert.match(c.meldungen.at(-1).text, /E10, 1 Tankstelle\n/);
+  assert.match(zeile((await starte(bereit({ bund: a.bund, dateien: a.dateien, jetzt: JETZT + 11 * MIN }))).widget), /Favoriten Aral .* 1,69 9 /);
+});
+test('Übergabe: die Datei der ersten Fassung (ohne Formatangabe) gilt weiter, eine fremde nicht', async () => {
+  const { format, ...ohne } = JSON.parse(PAKET), mit = inhalt => new Map([['/lib/tankbuch-widget', null], ['/lib/tankbuch-widget/paket.json', JSON.stringify(inhalt)]]);
+  assert.match(zeile((await starte(bereit({ dateien: mit(ohne) }))).widget), /1,59 9/);
+  for (const fremd of [{ ...ohne, format: 'anders' }, { sorte: 'diesel' }, 'x', 3, [], null]) assert.match(zeile((await starte(bereit({ dateien: mit(fremd) }))).widget), /An Widget übergeben/, JSON.stringify(fremd));
+});
 test('Übergabe: ein unbrauchbares Paket ändert nichts', async () => {
   const dateien = new Map([['/lib/tankbuch-widget/paket.json', PAKET]]);
   const s = await imProgramm({ daten: '{"format":"anders"}', dateien });

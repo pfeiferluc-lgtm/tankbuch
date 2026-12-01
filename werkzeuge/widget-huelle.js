@@ -8,7 +8,7 @@
 // Die Datei entsteht aus werkzeuge/widget-huelle.js und docs/js/kern: node werkzeuge/widget-bauen.mjs
 /*__KERN__*/
 const { lesePreise, leseUmkreis, PreisFehler, SORTEN } = M_preise, { fmt } = M_zahl;
-const { flach, gedeckt, leseArt, lesePaket, leseSchluessel, plane, standText, suchpunktFlach, zeilenFavoriten, zeilenNaehe } = M_widget;
+const { flach, FORMAT_WIDGET, gedeckt, leseArt, lesePaket, leseSchluessel, plane, standText, suchpunktFlach, zeilenFavoriten, zeilenNaehe } = M_widget;
 const ADRESSE = 'https://pfeiferluc-lgtm.github.io/tankbuch/', DIENST = 'https://creativecommons.tankerkoenig.de/json/';
 const SCHLUESSEL = 'tankbuch-tankerkoenig', PROBE = 'tankbuch-probe', MINUTE = 60000, UNGENAU = 3000;
 const ARTEN = { favoriten: 'Favoriten', naehe: 'In der Nähe' };
@@ -24,7 +24,8 @@ function schreib(name, inhalt) {
 function loesche(name) { try { if (fm.fileExists(pfad(name))) fm.remove(pfad(name)); } catch { /* bleibt liegen */ } }
 function schluessel() { try { return Keychain.contains(SCHLUESSEL) ? Keychain.get(SCHLUESSEL) : null; } catch { return null; } }
 const liesZeit = x => (Number.isFinite(x?.zeit) ? x.zeit : null);
-const liesPaket = () => { const p = lies('paket'); return p && lesePaket(JSON.stringify(p)); };
+// lesePaket gibt die Angaben ohne Format zurück, und so liegen sie auch in der Ablage.
+const liesPaket = () => { const p = lies('paket'); return p && lesePaket(JSON.stringify({ format: FORMAT_WIDGET, ...p })); };
 
 async function hole(adresse) {
   const r = new Request(adresse);
