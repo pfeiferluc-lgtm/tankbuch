@@ -1,8 +1,8 @@
 // Startseite: wo es gerade am günstigsten ist, Verbrauch, Kosten, Kilometerstand und der günstigste Zeitpunkt.
 import { guenstigKachel } from '../kern/lage.js';
-import { markeVon } from '../kern/marken.js';
 import { SORTEN } from '../kern/preise.js';
 import { startwerte } from '../kern/uebersicht.js';
+import { kurzname } from '../kern/widget.js';
 import { fmt } from '../kern/zahl.js';
 import { datumLang, h } from './dom.js';
 import { balken, kurve } from './domkurve.js';
@@ -11,7 +11,6 @@ import { heute } from './formular.js';
 import { monatsfrage } from './monatsfrage.js';
 
 const euro = x => `${fmt(x, 2)} €`;
-const marke = s => { const m = markeVon(s.marke, s.name); return m.art === 'frei' ? s.name : m.text; };
 const absatz = text => (text ? h('p', {}, text) : null);
 
 export function ansichtStart(app) {
@@ -24,8 +23,8 @@ export function ansichtStart(app) {
   function pillen(stationen) {
     const zeigt = stationen.length > PILLEN ? PILLEN - 1 : PILLEN, mehr = stationen.length - zeigt;
     return stationen.length ? h('div', { class: 'pillen' }, stationen.slice(0, zeigt).map(s => h('button', { type: 'button', onclick: () => app.oeffneStation(s) },
-      h('span', {}, marke(s)), s.offen && s.preis ? preisZahl(s.preis) : h('span', {}, s.offen ? '–' : 'geschlossen'), s.offen && s.zahlt < s.preis ? rabattpreis(s.zahlt) : null)),
-    mehr > 0 ? h('button', { type: 'button', onclick: () => app.oeffnePreise() }, `${mehr} weitere`) : null) : null;
+      h('span', {}, kurzname(s)), s.offen && s.preis ? preisZahl(s.preis) : h('span', {}, s.offen ? '–' : 'geschlossen'), s.offen && s.zahlt < s.preis ? rabattpreis(s.zahlt) : null)),
+    mehr > 0 ? h('button', { type: 'button', onclick: () => app.oeffnePreise() }, h('span', {}, `${mehr} weitere`)) : null) : null;
   }
 
   function preis(lage, { sorte, liter }) {
@@ -41,7 +40,7 @@ export function ansichtStart(app) {
     const teuerste = andere.filter(s => s.offen && s.preis).at(-1);
     const wort = { guenstig: ', gerade günstig', teuer: ', noch teuer' }[lage.stimmung] ?? '';
     const dazu = lage.alt ? stand : lage.stimmung === 'teuer' ? `ab ${rat.stunde} Uhr etwa ${euro(rat.ersparnis)} weniger`
-      : unterschied >= 0.005 && teuerste ? `${euro(unterschied)} weniger als bei ${marke(teuerste) === marke(beste) ? teuerste.name : marke(teuerste)} (${fmt(liter, 0)} l)` : '';
+      : unterschied >= 0.005 && teuerste ? `${euro(unterschied)} weniger als bei ${kurzname(teuerste) === kurzname(beste) ? teuerste.name : kurzname(teuerste)} (${fmt(liter, 0)} l)` : '';
     return kachel({ class: 'petrol preiskachel' },
       h('button', { type: 'button', onclick: () => app.oeffneStation(beste) },
         h('span', { class: 'preiskopf' }, schild(beste, lauf.logos()), h('span', {}, h('strong', {}, beste.name), h('small', {}, `${SORTEN[sorte]}${wort}`)), symbol('weiter')),

@@ -143,20 +143,21 @@ const M_marken = (() => {
 const MARKEN = [
   ['aral', 'Aral', /\baral\b/, '#0a3d91', '#fff'], ['shell', 'Shell', /\bshell\b/, '#fbce07', '#b5121b'], ['esso', 'Esso', /\besso\b/, '#fff', '#d5001c'],
   ['agip', 'Agip', /\b(agip|eni)\b/, '#ffd400', '#111'], ['total', 'Total', /\btotal/, '#fff', '#e2001a'], ['jet', 'JET', /\bjet\b/, '#ffd800', '#003b8e'],
-  ['orlen', 'Orlen', /\b(orlen|star)\b/, '#e4002b', '#fff'], ['avia', 'Avia', /\bavia\b/, '#e30613', '#fff'], ['hem', 'HEM', /\bhem\b/, '#fff', '#e2001a'],
-  ['omv', 'OMV', /\bomv\b/, '#00235a', '#9fe54b'], ['raiffeisen', 'Raiff.', /\braiffeisen/, '#00633a', '#ffe500'], ['bft', 'bft', /\bbft\b/, '#0055a5', '#fff'],
-  ['westfalen', 'Westf.', /\bwestfalen\b/, '#e2001a', '#fff'], ['q1', 'Q1', /\bq1\b/, '#e2001a', '#fff'], ['oil', 'OIL!', /\boil!/, '#fff', '#e2001a'],
+  ['orlen', 'Orlen', /\borlen\b/, '#e4002b', '#fff', 'orlen-neu'], ['orlen', 'star', /\bstar\b/, '#e4002b', '#fff'], ['avia', 'Avia', /\bavia\b/, '#e30613', '#fff'], ['hem', 'HEM', /\bhem\b/, '#fff', '#e2001a'],
+  ['omv', 'OMV', /\bomv\b/, '#00235a', '#9fe54b'], ['raiffeisen', 'Raiffeisen', /\braiffeisen/, '#00633a', '#ffe500'], ['bft', 'bft', /\bbft\b/, '#0055a5', '#fff'],
+  ['westfalen', 'Westfalen', /\bwestfalen\b/, '#e2001a', '#fff'], ['q1', 'Q1', /\bq1\b/, '#e2001a', '#fff'], ['oil', 'OIL!', /\boil!/, '#fff', '#e2001a'],
   ['tamoil', 'Tamoil', /\btamoil\b/, '#0a3d91', '#fff'], ['classic', 'Classic', /\bclassic\b/, '#0b6b3a', '#fff'], ['sprint', 'Sprint', /\bsprint\b/, '#e2001a', '#fff'],
   ['globus', 'Globus', /\bglobus\b/, '#f08a00', '#fff'], ['bell', 'Bell', /\bbell oil\b/, '#0055a5', '#fff'],
-].map(([art, text, muster, grund, schrift]) => ({ art, text, muster, grund, schrift }));
+  ['frei', 'Calpam', /\bcalpam\b/, '#4f656b', '#fff', 'calpam'],
+].map(([art, text, muster, grund, schrift, logo = art]) => ({ art, text, muster, grund, schrift, logo }));
 
 function markeVon(marke, name) {
   for (const t of [marke, name]) { const m = MARKEN.find(x => x.muster.test((t ?? '').toLowerCase())); if (m) return m; }
-  return { art: 'frei', text: marke?.trim().slice(0, 7) || 'Frei', grund: '#4f656b', schrift: '#fff' };
+  return { art: 'frei', text: marke?.trim() || 'Frei', grund: '#4f656b', schrift: '#fff' };
 }
 function logosLesen(j) {
   if (j?.format !== 'tankbuch-logos-1' || !j.logos) return {};
-  return Object.fromEntries(MARKEN.map(m => [m.art, j.logos[m.art]]).filter(([, d]) => typeof d === 'string' && /^data:image\/(png|jpeg|webp|svg\+xml);base64,/.test(d)));
+  return Object.fromEntries(MARKEN.map(m => [m.logo, j.logos[m.logo]]).filter(([, d]) => typeof d === 'string' && /^data:image\/(png|jpeg|webp|svg\+xml);base64,/.test(d)));
 }
 return { markeVon, logosLesen };
 })();
@@ -169,7 +170,7 @@ const { fmt } = M_zahl;
 const FORMAT_WIDGET = 'tankbuch-widget-1';
 const SKRIPT = 'scriptable:///run/Tankbuch?daten=', HOECHSTENS = 3, LAENGE = 40, KM = 10, SUCHKREIS = 15, WEITESTENS = 25;
 const MINUTE = 60000, FRISCH = 5 * MINUTE, WIEDER = 10 * MINUTE, VERZUG = 5000, GEDULD = 20 * MINUTE, VERTRETBAR = 30 * MINUTE, AKTUELL = 30 * MINUTE, VERFALL = 12 * 60 * MINUTE;
-const FUELLWORT = /^(sb|und|u\.?|&|der|die|das|am|im|freie[rs]?|tankstellen?|tankstation|tank|station|servicestation|service|shop|getränkemarkt|markt|autohaus|waschanlage|inh\.?|inhaber|gmbh|mbh|co\.?|kg|ohg|ag|e\.?\s?k\.?)$/i;
+const FUELLWORT = /^(sb|und|u\.?|&|der|die|das|am|im|freie[rs]?|(sb-)?tankstellen?|tankstation|tank|station|servicestation|service|shop|getränkemarkt|markt|autohaus|waschanlage|inh\.?|inhaber|gmbh|mbh|co\.?|kg|ohg|ag|e\.?\s?k\.?)$/i;
 
 function leseArt(parameter) {
   const t = typeof parameter === 'string' ? parameter.normalize('NFC').trim().toLowerCase() : '';

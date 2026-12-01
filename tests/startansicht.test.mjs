@@ -50,6 +50,16 @@ test('Start: bis zu vier weitere als Pille, darüber drei und der Weg zu den üb
     assert.ok(ruf.includes(n > 4 ? 'favoriten' : 'station w3'), JSON.stringify(ruf));
   }
 });
+test('Start: eine freie Tankstelle steht mit kurzem Namen da, „weitere“ ist ein eigener Text', test_ => {
+  am(test_, 2027, 9, 5, 17, 30);
+  const frei = { ...B, marke: '', name: 'SB-Tankstelle und Getränkemarkt Mustermann', preis: 1.609 };
+  const k = kachel(app({ lage: da({ andere: [B, frei] }) }).a, 'petrol');
+  assert.match(t(k), /Mustermann 1,60 9/);
+  assert.match(t(k), /weniger als bei Mustermann/);
+  assert.doesNotMatch(t(k), /Getränkemarkt/);
+  const mehr = app({ lage: da({ andere: Array(6).fill(frei) }) }).a.el.alle(e => e.className === 'pillen')[0].children.at(-1);
+  assert.equal(mehr.children[0].tagName, 'span');
+});
 test('Start: ohne Auswahl steht da, wie viele gehen', () => assert.match(app({ lage: leer('wahl') }).text(), /Wähle bis zu zehn/));
 test('Start: „noch teuer“ mit Uhrzeit und geschätzter Ersparnis', test_ => {
   am(test_, 2027, 9, 5, 17, 30);

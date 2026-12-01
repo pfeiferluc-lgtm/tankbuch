@@ -62,8 +62,10 @@ svg { display: block; }
 .zahl, .preis { font-weight: 780; font-variant-numeric: tabular-nums; letter-spacing: -0.015em; }
 .preis sup { font-size: 0.56em; line-height: 0; vertical-align: baseline; position: relative; top: -0.58em; margin-left: 0.04em; }
 /* Rabattkarte: groß der Preis an der Säule, grün darunter der mit Rabatt. */
-.doppelpreis { display: grid; justify-items: end; gap: 5px; width: min-content; }
+.doppelpreis { display: grid; justify-items: end; gap: 5px; }
 .rabattpreis { padding: 2px 8px; border-radius: 10px; background: var(--m); color: var(--mt); font-size: 0.8rem; font-weight: 650; line-height: 1.25; letter-spacing: 0; text-align: center; }
+/* „mit Rabatt“ und der Preis übereinander: min-content in einer Rasterspalte rechnet Safari so breit wie beides nebeneinander. */
+.doppelpreis .rabattpreis { display: grid; justify-items: center; }
 .rabattpreis.rabattpreis .preis { font-size: inherit; line-height: inherit; letter-spacing: 0; white-space: nowrap; }
 .nur-vorlesen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .zusatz { color: var(--l); font-size: 0.86rem; font-weight: 400; letter-spacing: 0; }
@@ -122,6 +124,8 @@ button.kachel:active, .druck:active { transform: scale(0.985); }
 .kachel > .zahl { display: block; font-size: 2rem; line-height: 1.12; }
 .kacheln .kachel > .zahl { font-size: min(2rem, 10.2cqw); }
 .kachel p { font-size: 0.88rem; line-height: 1.3; }
+/* Lange Wörter werden getrennt statt abgeschnitten, kurze Namen bleiben ganz. */
+:is(.kachel p, .pillen > button > span:first-child, .wer, .eintrag > .was > strong) { overflow-wrap: anywhere; -webkit-hyphens: auto; hyphens: auto; -webkit-hyphenate-limit-before: 5; -webkit-hyphenate-limit-after: 4; hyphenate-limit-chars: 9 5 4; }
 .kachel-kopf { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; }
 .kachel-kopf .zahl { font-size: 1.18rem; white-space: nowrap; }
 .kurve { display: block; width: 100%; height: auto; overflow: visible; }
@@ -132,7 +136,9 @@ button.kachel:active, .druck:active { transform: scale(0.985); }
 .balken rect { fill: currentColor; fill-opacity: 0.4; }
 .balken rect.an { fill-opacity: 1; }
 .zeilen { display: grid; grid-template-columns: minmax(0, 1fr); }
-.logo { flex: none; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 15px; overflow: hidden; background: #ffffff; font-weight: 700; font-size: 0.74rem; line-height: 1; }
+.logo { flex: none; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 15px; overflow: hidden; background: #ffffff; font-weight: 700; font-size: min(11px, 0.65rem); line-height: 1; }
+/* Das Feld für das Logo wächst nicht mit der Schriftgröße, also auch nicht, was darin steht. */
+.logo .symbol { width: 24px; height: 24px; }
 .logo img { width: 38px; height: 38px; object-fit: contain; }
 .logo.km { background: var(--zh); color: inherit; }
 
@@ -243,11 +249,12 @@ details[open] > summary::after { transform: translateY(2px) rotate(225deg); }
 .preiszeile .preis { font-size: min(4.7rem, 22cqw); line-height: 1; letter-spacing: -0.03em; }
 .preiszeile small { flex: 1 1 5.6rem; padding-bottom: 8px; text-align: right; text-wrap: balance; }
 .pillen { display: flex; flex-wrap: wrap; gap: 9px; }
-.pillen > button { flex: 1 1 7.6rem; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; align-items: center; gap: 2px 8px; min-height: 46px; padding: 4px 14px; border: 0; border-radius: 18px; background: var(--pille); color: inherit; font-size: 0.94rem; font-weight: 600; text-align: left; }
-.pillen > button > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pillen > button { flex: 1 1 7.6rem; min-width: 0; display: flex; flex-wrap: wrap; justify-content: flex-end; align-content: center; align-items: center; gap: 2px 8px; min-height: 46px; padding: 4px 14px; border: 0; border-radius: 18px; background: var(--pille); color: inherit; font-size: 0.94rem; font-weight: 600; text-align: left; }
+.pillen > button > span:first-child { min-width: 0; margin-right: auto; line-height: 1.2; }
 .pillen .preis { font-size: 1.18rem; }
-.pillen .rabattpreis { grid-column: 1 / -1; justify-self: end; margin-right: -6px; }
-.preiszeile .doppelpreis { justify-items: start; width: auto; }
+.pillen .rabattpreis { margin-right: -6px; }
+.preiszeile .doppelpreis { justify-items: start; }
+.preiszeile .rabattpreis { display: block; }
 .preiskachel h2 { font-size: 1.24rem; font-weight: 750; }
 .preiskachel .klein { background: var(--pille); }
 @container (max-width: 15.8rem) { .kacheln > .halb, .kacheln > .gross, .kacheln > .schmal { grid-column: span 6; min-height: 0; } }
@@ -268,9 +275,9 @@ details[open] > summary::after { transform: translateY(2px) rotate(225deg); }
 .tafel-zeile { display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; align-items: center; gap: 13px; width: 100%; min-height: 66px; padding: 8px 0; border: 0; border-radius: 12px; background: none; color: inherit; text-align: left; }
 .tafel-zeile .preis { font-size: 1.65rem; line-height: 1; }
 .tafel-zeile .ohne { font-size: 0.88rem; }
-.wer { display: grid; gap: 1px; min-width: 0; font-size: 0.88rem; line-height: 1.25; }
+.wer { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; min-width: 0; font-size: 0.88rem; line-height: 1.25; }
 button.wer { align-content: center; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 0.88rem; line-height: 1.25; text-align: left; }
-.wer strong { font-size: 1rem; font-weight: 700; overflow-wrap: anywhere; }
+.wer strong { font-size: 1rem; font-weight: 700; }
 .wer span { color: var(--l); }
 .wer .rabattpreis { justify-self: start; color: var(--mt); }
 .wer em { font-style: normal; font-weight: 650; }
@@ -294,7 +301,7 @@ button.wer { align-content: center; min-height: 44px; padding: 0; border: 0; bac
 .umkreis a.klein { grid-column: auto; }
 #umkreis { scroll-margin-top: calc(env(safe-area-inset-top, 0px) + 12px); }
 #preise { container-type: inline-size; }
-@container (max-width: 16rem) { :is(.tafel-zeile, .umkreis li, .kartenwahl) > :is(.preis, .doppelpreis, .ohne) { grid-column: 2 / -1; justify-self: end; width: auto; } }
+@container (max-width: 16rem) { :is(.tafel-zeile, .umkreis li, .kartenwahl) > :is(.preis, .doppelpreis, .ohne) { grid-column: 2 / -1; justify-self: end; } }
 .dabei, .ohne { color: var(--l); font-size: 0.86rem; }
 
 /* Tankstelle */
@@ -308,7 +315,7 @@ button.wer { align-content: center; min-height: 44px; padding: 0; border: 0; bac
 .station-kopf .symbolknopf[aria-pressed="true"] { background: none; box-shadow: none; }
 .station-rolle { flex: 1; overflow-y: auto; padding: 0 16px 16px; display: grid; gap: 11px; align-content: start; grid-template-columns: minmax(0, 1fr); -webkit-overflow-scrolling: touch; }
 .station-wer { display: flex; gap: 14px; align-items: center; padding: 2px 6px; }
-.station-wer .logo { width: 60px; height: 60px; border-radius: 19px; font-size: 0.94rem; }
+.station-wer .logo { width: 60px; height: 60px; border-radius: 19px; font-size: min(14px, 0.83rem); }
 .station-wer .logo img { width: 50px; height: 50px; }
 .station-wer h2 { font-size: 1.42rem; font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; }
 .station-wer p { color: var(--l); font-size: 0.94rem; }
@@ -319,7 +326,7 @@ button.wer { align-content: center; min-height: 44px; padding: 0; border: 0; bac
 .drei-sorten > div { flex: 1 1 4.7rem; padding: 11px 4px 12px; border-radius: 20px; text-align: center; font-size: 0.88rem; }
 .drei-sorten dt, .drei-sorten dd { margin: 0; }
 .drei-sorten dd { font-size: min(1.56rem, 8.4vw); line-height: 1.25; font-weight: 780; }
-.drei-sorten .doppelpreis { justify-items: center; margin: 0 auto; }
+.drei-sorten .doppelpreis { justify-items: center; }
 .drei-sorten .bevorzugt { background: var(--ak); color: var(--aufak); }
 .zeiten { margin: 8px 0 0; display: grid; gap: 3px; font-size: 0.94rem; }
 .zeiten > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; }
@@ -362,7 +369,7 @@ button.wer { align-content: center; min-height: 44px; padding: 0; border: 0; bac
 .eintrag > .logo { grid-row: 1 / span 3; }
 .eintrag > .was > * { grid-column: 2 / -1; min-width: 0; color: var(--l); overflow-wrap: anywhere; }
 .eintrag > .was > strong, .eintrag > .was > strong + * { grid-column: 2; }
-.eintrag > .was > strong { color: var(--t); -webkit-hyphens: auto; hyphens: auto; }
+.eintrag > .was > strong { color: var(--t); }
 .eintrag > .was > .zusatz, .eintrag > .was > .offen { color: var(--bern); }
 .eintrag > .betrag { grid-area: 1 / 3 / span 2; }
 @container (max-width: 14.2rem) { .eintrag > .was > strong, .eintrag > .was > strong + * { grid-column: 2 / -1; } .eintrag > .betrag { grid-area: auto / 2 / auto / -1; justify-items: start; text-align: left; } }
@@ -483,7 +490,8 @@ details > .schritte { padding-top: 4px; }
 .karten-ich[hidden] { display: none; }
 .stift { position: absolute; left: 0; top: 0; translate: -50% calc(-100% - 8px); display: flex; align-items: center; gap: 6px; min-height: 46px; padding: 5px 11px 5px 5px; border: 0; border-radius: 18px; background: #0a3f4b; color: #ffffff; cursor: pointer; pointer-events: auto; box-shadow: 0 0 0 1px rgb(255 255 255 / 0.35), 0 2px 6px rgb(6 24 30 / 0.4); }
 .stift::after { content: ""; position: absolute; left: 50%; bottom: -8px; width: 14px; height: 9px; margin-left: -7px; background: inherit; clip-path: polygon(0 0, 100% 0, 50% 100%); }
-.stift .logo { width: 36px; height: 36px; border-radius: 13px; font-size: 0.6rem; }
+.stift .logo { width: 36px; height: 36px; border-radius: 13px; font-size: min(9px, 0.53rem); }
+.stift .logo .symbol { width: 18px; height: 18px; }
 .stift .logo img { width: 29px; height: 29px; }
 .stift .preis { font-size: 1.18rem; line-height: 1; }
 .stift .ohne { min-width: 20px; color: inherit; font-size: 1rem; text-align: center; }

@@ -51,6 +51,7 @@ test('Kurzname: Marke, sonst der Name ohne Füllwörter', () => {
   assert.equal(kurzname({ marke: '', name: 'Eni Servicestation' }), 'Agip');
   assert.equal(kurzname({ marke: 'Freie Tankstelle', name: 'Freie Tankstelle Mustermann GmbH & Co. KG' }), 'Mustermann');
   assert.equal(kurzname({ marke: '', name: 'Tankstelle' }), 'Tankstelle');
+  assert.equal(kurzname({ marke: '', name: 'SB-Tankstelle und Getränkemarkt Mustermann' }), 'Mustermann');
   assert.equal(kurzname({ marke: '', name: 'MUSTERMANN TANKSTELLE' }), 'Mustermann');
   assert.equal(kurzname({ marke: '', name: '' }), 'Tankstelle');
 });

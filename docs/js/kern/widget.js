@@ -6,7 +6,7 @@ import { fmt } from './zahl.js';
 export const FORMAT_WIDGET = 'tankbuch-widget-1';
 const SKRIPT = 'scriptable:///run/Tankbuch?daten=', HOECHSTENS = 3, LAENGE = 40, KM = 10, SUCHKREIS = 15, WEITESTENS = 25;
 const MINUTE = 60000, FRISCH = 5 * MINUTE, WIEDER = 10 * MINUTE, VERZUG = 5000, GEDULD = 20 * MINUTE, VERTRETBAR = 30 * MINUTE, AKTUELL = 30 * MINUTE, VERFALL = 12 * 60 * MINUTE;
-const FUELLWORT = /^(sb|und|u\.?|&|der|die|das|am|im|freie[rs]?|tankstellen?|tankstation|tank|station|servicestation|service|shop|getränkemarkt|markt|autohaus|waschanlage|inh\.?|inhaber|gmbh|mbh|co\.?|kg|ohg|ag|e\.?\s?k\.?)$/i;
+const FUELLWORT = /^(sb|und|u\.?|&|der|die|das|am|im|freie[rs]?|(sb-)?tankstellen?|tankstation|tank|station|servicestation|service|shop|getränkemarkt|markt|autohaus|waschanlage|inh\.?|inhaber|gmbh|mbh|co\.?|kg|ohg|ag|e\.?\s?k\.?)$/i;
 
 export function leseArt(parameter) {
   const t = typeof parameter === 'string' ? parameter.normalize('NFC').trim().toLowerCase() : '';

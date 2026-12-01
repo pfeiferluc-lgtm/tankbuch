@@ -80,10 +80,11 @@ test('Ortssuche: Anfang zählt vor Mitte, Mittelpunkt je Ort', () => {
 test('Marken werden aus Marke oder Name erkannt', () => {
   for (const [marke, name, art] of [['ARAL', '', 'aral'], ['Shell', '', 'shell'], ['AGIP ENI', '', 'agip'], ['ENI', '', 'agip'], ['TotalEnergies', '', 'total'], ['ESSO', '', 'esso'], ['JET', '', 'jet'], ['ORLEN', '', 'orlen'], ['star', '', 'orlen'], ['', 'AVIA Musterstadt', 'avia'], ['HEM', '', 'hem'], ['Raiffeisen', '', 'raiffeisen']]) assert.equal(markeVon(marke, name).art, art, marke + name);
   assert.deepEqual([markeVon('', 'Tankstelle Maier').art, markeVon('', 'Starkenburg Tank').art, markeVon('', '').text], ['frei', 'frei', 'Frei']);
+  assert.equal(markeVon('Supermarkt-Tankstelle', '').text, 'Supermarkt-Tankstelle', 'die Auswahl der Marken zeigt den ganzen Namen');
 });
 test('Logos: nur Bilder als Daten, nur bekannte Marken', () => {
   const ok = 'data:image/png;base64,AAAA';
-  assert.deepEqual(logosLesen({ format: 'tankbuch-logos-1', logos: { aral: ok, shell: 'https://x/y.png', esso: 'data:text/html;base64,AA', fremd: ok } }), { aral: ok });
+  assert.deepEqual(logosLesen({ format: 'tankbuch-logos-1', logos: { aral: ok, shell: 'https://x/y.png', esso: 'data:text/html;base64,AA', fremd: ok, orlen: ok, 'orlen-neu': ok } }), { aral: ok, orlen: ok, 'orlen-neu': ok });
   assert.deepEqual(logosLesen(null), {});
 });
 

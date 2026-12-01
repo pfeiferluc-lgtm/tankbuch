@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ICON } from '../docs/js/ansicht/symbole.js';
 import { balken, kurve } from '../docs/js/ansicht/domkurve.js';
+import { markeVon } from '../docs/js/kern/marken.js';
 import { doppelpreis, kachel, nurVorlesen, preisZahl, schild, symbol, symbolknopf } from '../docs/js/ansicht/domteile.js';
 
 test('preisZahl: dritte Stelle hochgestellt, vorgelesen wird der ganze Preis', () => {
@@ -20,6 +21,25 @@ test('schild: Logo, wenn eines da ist, sonst der Name in Markenfarbe', () => {
   assert.equal(ohne.className, 'logo schild shell');
   assert.equal(ohne.text(), 'Shell');
   assert.equal(schild({ marke: '', name: 'Tankstelle am Markt' }, undefined).className, 'logo schild frei');
+});
+
+test('schild: Ein Wort, das nicht ins Logo passt, wird nicht abgeschnitten, sondern durch die Zapfsäule ersetzt', () => {
+  const lang = schild({ marke: 'Supermarkt-Tankstelle', name: '' }, {});
+  assert.deepEqual(lang.children.map(e => e.className), ['symbol', 'nur-vorlesen']);
+  assert.equal(lang.children[1].text(), 'Supermarkt-Tankstelle');
+  assert.equal(schild({ marke: 'MARKANT', name: '' }, {}).children[0].className, 'symbol');
+  assert.equal(schild({ marke: 'Raiffeisen', name: '' }, {}).children[0].className, 'symbol');
+  for (const marke of ['ED', 'Gulf', 'Classic', 'Tamoil', 'Globus']) assert.equal(schild({ marke, name: '' }, {}).text(), marke);
+});
+test('schild: star und ORLEN haben je ihr eigenes Logo', () => {
+  const bild = (marke, logos) => schild({ marke, name: '' }, logos).children[0].attrs?.src;
+  const star = 'data:image/png;base64,AA', orlen = 'data:image/png;base64,BB';
+  assert.equal(bild('STAR', { orlen: star, 'orlen-neu': orlen }), star);
+  assert.equal(bild('ORLEN', { orlen: star, 'orlen-neu': orlen }), orlen);
+  assert.equal(schild({ marke: 'ORLEN', name: '' }, { orlen: star }).text(), 'Orlen');
+  // Calpam kam nach den Angaben aus OpenStreetMap dazu: Dort zählt die Marke weiter als frei.
+  assert.equal(bild('CALPAM', { calpam: star }), star);
+  assert.equal(markeVon('CALPAM', '').art, 'frei');
 });
 
 test('symbol: nur Zierde, jedes Symbol ist gezeichnet', () => {

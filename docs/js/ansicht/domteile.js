@@ -19,8 +19,10 @@ export function symbol(name) {
 export const symbolknopf = (name, text, onclick, attrs = {}) => h('button', { type: 'button', class: 'symbolknopf', 'aria-label': text, onclick, ...attrs }, symbol(name));
 
 export function schild(station, logos) {
-  const m = markeVon(station.marke, station.name), bild = logos?.[m.art];
-  return bild ? h('span', { class: 'logo' }, h('img', { src: bild, alt: m.text })) : h('span', { class: `logo schild ${m.art}` }, m.text);
+  const m = markeVon(station.marke, station.name), bild = logos?.[m.logo];
+  if (bild) return h('span', { class: 'logo' }, h('img', { src: bild, alt: m.text }));
+  // Fremde Namen können ganz aus Großbuchstaben bestehen, davon passen fünf nebeneinander.
+  return h('span', { class: `logo schild ${m.art}` }, ...(m.text.length > (m.art === 'frei' ? 5 : 7) ? [symbol('zapf'), nurVorlesen(m.text)] : [m.text]));
 }
 
 export const ortsname = o => (o.bei ? `${o.ort} (bei ${o.bei})` : o.ort);
