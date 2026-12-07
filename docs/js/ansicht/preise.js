@@ -48,7 +48,9 @@ export function ansichtPreise(app) {
 
   async function aktualisiere(laut = false) {
     const neu = await lauf.aktualisiere();
-    if (laut) melde(neu ? 'Preise aktualisiert.' : lauf.fehler() || 'Die Preise sind noch keine Minute alt.');
+    // Die Minute kann auch die Umgebungssuche verbraucht haben, dann sind die Preise älter.
+    const wartet = p.rest() && Date.now() - (p.stand()?.zeit ?? 0) >= 60000;
+    if (laut) melde(neu ? 'Preise aktualisiert.' : lauf.fehler() || (wartet ? new Geduld(p.rest()).message : 'Die Preise sind noch keine Minute alt.'));
   }
   const geaendert = () => { lauf.neu(); beste = null; zeichne(); lauf.ladeDropbox(); };
 
@@ -117,6 +119,8 @@ export function ansichtPreise(app) {
     if (meins !== gang) return;
     if (!o) { melden(liste.length ? 'In deiner Nähe ist keine Tankstelle bekannt.' : KEIN_VERZEICHNIS); sage(''); return; }
     try {
+      // Liegt ein Favorit außerhalb des Suchkreises (1 km Rand, der Dienst rundet den Mittelpunkt), bringt die Umgebung seinen Preis nicht mit. Dann gehört die Minute den Favoriten, die Umgebung kommt danach.
+      if (selbst && !schon && faellig() && !p.einstellungen().tankstellen.every(t => entfernung(o, t) < KREIS - 1)) throw new Geduld(60);
       const neu = await hole(o, KREIS, hier, UMKREIS);
       if (meins !== gang) return;
       pos = { ...hier, zeit: schon?.zeit ?? Date.now() }; ziel = 'umkreis'; gewaehlt = null;

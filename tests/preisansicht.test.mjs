@@ -718,6 +718,28 @@ test('Von selbst: neben der Strecke nicht', async () => {
   a.vonSelbst(); await warte();
   assert.equal(w.n, 0);
 });
+test('Von selbst: liegt ein Favorit außerhalb der Umgebung, kommen zuerst die Favoriten, die Umgebung eine Minute später', async () => {
+  ortung();
+  const { a, anfragen, preise } = baue({ stationen: [1], antwort: PREISE3, orte: VERZ, umkreis: [{ ...ROH(1), lat: 50.14 }, { ...ROH(5), lat: 50.15 }] });
+  preise.waehle({ ...ST(2), ort: 'Frankfurt', lat: 50.08, lon: 8.54 });
+  const echt = globalThis.setTimeout, wartend = [];
+  globalThis.setTimeout = (f, ms, ...r) => (ms > 20000 ? (wartend.push(f), 0) : echt(f, ms, ...r));
+  try { a.vonSelbst(); a.aktualisiere(); await warte(); } finally { globalThis.setTimeout = echt; }
+  assert.equal(anfragen.n, 1); assert.match(anfragen.adressen[0], /prices\.php/);
+  assert.ok(preise.stand()?.preise[ST(2).id], 'auch der ferne Favorit hat seinen Preis');
+  assert.match(text(a.el.alle(e => e.attrs.id === 'umkreis')[0]), /kommt gleich von selbst/);
+  versatz = 61000; wartend[0](); await warte();
+  assert.equal(anfragen.n, 2); assert.match(anfragen.adressen[1], /list\.php/);
+  assert.equal(reihen(a).length, 2);
+});
+test('Preise: hat die Umgebung die Minute verbraucht, sagt „Aktualisieren“ die Wartezeit und nicht „keine Minute alt“', async t => {
+  ortung();
+  const { a } = baue({ stationen: [1], antwort: PREISE3, orte: VERZ, umkreis: [{ ...ROH(5), lat: 50.15 }] });
+  a.aktualisiere(); await warte();
+  spaeter(t, 2); await druecke(a, 'In meiner Nähe'); await warte();
+  meldung.textContent = ''; await druecke(a, 'Aktualisieren'); await warte();
+  assert.match(meldung.textContent, /eine Anfrage je Minute\. Noch \d+ Sekunden/); assert.doesNotMatch(meldung.textContent, /keine Minute alt/);
+});
 test('Umgebung: „Hier suchen“ behält die angetippte Tankstelle', async () => {
   const { a } = baue({ antwort: PREISE3, orte: VERZ, umkreis: [ROH(4)] });
   a.aktualisiere(); await warte(); await druecke(a, 'Karte'); await warte(); versatz = 61000;
